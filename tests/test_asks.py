@@ -51,9 +51,10 @@ def make_seat(conn: sqlite3.Connection, uuid: str = "s-1", label: str = "w1") ->
 @pytest.mark.parametrize(("change", "problem"), [
     ({"title": "Should we raise?" + " very" * 20}, "keep it to 80"),
     ({"title": "Raise ValueError"}, "must end with ?"),
-    ({"title": "Should SBX-3 raise?"}, "no ticket key"),
-    ({"title": "Should #4 merge?"}, "no PR number"),
-    ({"title": "Should calc.py raise?"}, "no file path"),
+    ({"title": "Should SBX-3 raise?"}, 'take "SBX-3" out of the question text'),
+    ({"title": "Should SBX-3 raise?", "ticket": "SBX-3"}, "the ticket goes in --ticket"),
+    ({"title": "Should #4 merge?"}, 'take "#4" out'),
+    ({"title": "Should calc.py raise?"}, 'take "calc.py" out'),
     ({"why": " "}, "--why is required"),
     ({"options": ("Only one",)}, "at least two"),
     ({"recommended": 4}, "--recommend must be between 1 and 3"),

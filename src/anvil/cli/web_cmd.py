@@ -27,6 +27,9 @@ def register(commands: Any) -> None:
     opened.add_argument("--print", action="store_true", dest="print_only",
                         help="print the link instead of opening a browser")
     opened.set_defaults(handler=run_open)
+    link = sub.add_parser("link", help="print a one-time sign-in link for another browser or "
+                                       "device (the board listens on 127.0.0.1 only)")
+    link.set_defaults(handler=run_open, print_only=True)
     status = sub.add_parser("status", help="is the board up, and is it built?")
     status.set_defaults(handler=run_status)
 

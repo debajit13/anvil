@@ -9,6 +9,7 @@ from anvil.asks import rules
 from anvil.asks import store as asks
 from anvil.cli.common import help_handler
 from anvil.cli.fleetctx import SEAT_ENV, Fleet, fail
+from anvil.fleet import seats
 
 MATCHED = 3
 
@@ -85,10 +86,12 @@ def run_add(args: argparse.Namespace) -> int:
             print("not filed: act on that, or pass --anyway if it does not apply")
             return MATCHED
         seat = os.environ.get(SEAT_ENV)
+        asking = seats.find(fleet.conn, seat) if seat else None
         draft = asks.Draft(title=args.question, why=args.why, options=tuple(args.option),
                            recommended=args.recommend, details=args.details,
                            links=tuple(args.link), importance=args.importance,
-                           urgency=args.urgency, seat=seat, ticket=args.ticket)
+                           urgency=args.urgency, seat=seat,
+                           ticket=args.ticket or (asking.ticket if asking else None))
         filed = asks.file(fleet.conn, draft, actor=fleet.caller_label() or "coordinator")
         print(f"ask #{filed.id} filed: {filed.title}")
         return 0

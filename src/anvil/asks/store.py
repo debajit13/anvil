@@ -95,12 +95,16 @@ def problems(draft: Draft) -> list[str]:
         found.append(f"the question is {len(title)} characters; keep it to {TITLE_CHARS}")
     if not title.endswith("?"):
         found.append("the question must end with ?")
-    if TICKET_KEY.search(title):
-        found.append("no ticket key in the question: pass it with --ticket")
-    if PR_NUMBER.search(title):
-        found.append("no PR number in the question: put it in --link")
-    if PATH_LIKE.search(title):
-        found.append("no file path or URL in the question: put it in --details")
+    key = TICKET_KEY.search(title)
+    if key:
+        found.append(f"take \"{key.group(0)}\" out of the question text; the ticket goes in "
+                     "--ticket (a worker's own ticket is filled in for it)")
+    pr = PR_NUMBER.search(title)
+    if pr:
+        found.append(f"take \"{pr.group(0)}\" out of the question text; put the link in --link")
+    path = PATH_LIKE.search(title)
+    if path:
+        found.append(f"take \"{path.group(0)}\" out of the question text; put it in --details")
     if not draft.why.strip():
         found.append("--why is required: say why this needs the owner")
     if len([o for o in draft.options if o.strip()]) < 2:

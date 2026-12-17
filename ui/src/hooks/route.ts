@@ -39,11 +39,10 @@ export function href(place: Place): string {
 }
 
 const listeners = new Set<() => void>();
-const navigation = window.history;
 
 export function go(to: string): void {
   if (to === location.pathname) return;
-  navigation.pushState(null, "", to);
+  window.history.pushState(null, "", to);
   listeners.forEach((listener) => listener());
   window.scrollTo({ top: 0 });
 }
