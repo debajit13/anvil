@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
 import tomllib
 import types
 import typing
@@ -51,6 +52,9 @@ class RuntimeConfig:
     boot_timeout: int = 60
     fork_boot_timeout: int = 90
     compact_window: int = 300_000
+    tmux_socket: str = ""
+    tmux_width: int = 250
+    tmux_height: int = 50
 
 
 @dataclass(frozen=True)
@@ -131,7 +135,7 @@ def load(file: Path | None = None, environ: Mapping[str, str] | None = None) -> 
             raw = tomllib.loads(target.read_text())
         except tomllib.TOMLDecodeError as bad:
             raise ConfigError(f"{target}: {bad}") from bad
-    env_layer = _env_layer(environ if environ is not None else {})
+    env_layer = _env_layer(os.environ if environ is None else environ)
     sources: dict[str, Source] = {}
     config = _build_config(raw, env_layer, sources)
     return Loaded(config, sources, target, target.exists())

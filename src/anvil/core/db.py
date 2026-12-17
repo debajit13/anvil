@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 
-from anvil.core import clock, paths
+from anvil.core import clock, io, paths
 
 BUSY_TIMEOUT_MS = 5000
 MIGRATION_NAME = re.compile(r"^(\d{4})_([a-z0-9_]+)\.sql$")
@@ -32,7 +32,8 @@ def open_db(path: Path | None = None) -> sqlite3.Connection:
     conn = sqlite3.connect(target, timeout=BUSY_TIMEOUT_MS / 1000, isolation_level=None)
     conn.row_factory = sqlite3.Row
     conn.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
-    conn.execute("PRAGMA journal_mode = WAL")
+    with io.file_lock(target.with_name(target.name + ".setup.lock")):
+        conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA synchronous = NORMAL")
     return conn
@@ -86,13 +87,22 @@ def pending(conn: sqlite3.Connection, migrations: list[Migration]) -> list[Migra
 def migrate(conn: sqlite3.Connection, migrations: list[Migration] | None = None
             ) -> list[Migration]:
     todo = pending(conn, migrations if migrations is not None else bundled_migrations())
+    applied: list[Migration] = []
     for migration in todo:
         with transaction(conn):
+            if _is_applied(conn, migration.version):
+                continue
             for statement in split_statements(migration.sql):
                 conn.execute(statement)
             conn.execute("INSERT INTO schema_migrations (version, name, applied_at) "
                          "VALUES (?, ?, ?)", (migration.version, migration.name, clock.stamp()))
-    return todo
+        applied.append(migration)
+    return applied
+
+
+def _is_applied(conn: sqlite3.Connection, version: int) -> bool:
+    return conn.execute("SELECT 1 FROM schema_migrations WHERE version = ?",
+                        (version,)).fetchone() is not None
 
 
 def split_statements(sql: str) -> list[str]:
