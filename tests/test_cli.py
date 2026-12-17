@@ -4,8 +4,10 @@ from pathlib import Path
 
 import pytest
 
+from anvil.cli.fleet_cmd import LIST_COLUMNS, render_table
 from anvil.cli.main import main
-from anvil.core import paths
+from anvil.core import db, paths
+from anvil.fleet import seats
 
 
 @pytest.fixture(autouse=True)
@@ -74,3 +76,65 @@ def test_set_needs_key_value_pairs(capsys: pytest.CaptureFixture[str]) -> None:
 def test_send_to_an_unknown_seat(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["send", "ghost", "hello"]) == 1
     assert "no seat named 'ghost'" in capsys.readouterr().err
+
+
+BRIEFS = Path(__file__).parent / "fixtures" / "briefs"
+
+
+def test_help_lists_the_phase_two_commands(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        main(["--help"])
+    out = capsys.readouterr().out
+    for command in ("brief", "reap", "reconcile", "neighbours"):
+        assert command in out
+
+
+def test_brief_check_passes_a_good_brief(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["brief", "check", str(BRIEFS / "feature-good.md")]) == 0
+    assert "verdict: SPAWNABLE" in capsys.readouterr().out
+
+
+def test_brief_check_fails_a_merge_grant_as_json(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["brief", "check", str(BRIEFS / "grants-merge.md"), "--json"]) == 1
+    out = capsys.readouterr().out
+    assert '"verdict": "READ"' in out
+    assert "merge-contradiction" in out
+
+
+def test_brief_check_reports_a_missing_file(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["brief", "check", "/nonexistent/brief.md"]) == 1
+    assert "cannot read" in capsys.readouterr().err
+
+
+def test_a_refused_spawn_explains_and_leaves_no_seat(
+        monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setenv("ANVIL__RUNTIME__TMUX_SOCKET", "anvil-cli-test")
+    assert main(["spawn", "w1", "--task", "Just do it.", "--cwd", "/tmp"]) == 1
+    assert "refused at brief" in capsys.readouterr().err
+    assert main(["list", "--all"]) == 0
+    assert "no seats" in capsys.readouterr().out
+
+
+def test_reap_of_an_unknown_seat(monkeypatch: pytest.MonkeyPatch,
+                                 capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setenv("ANVIL__RUNTIME__TMUX_SOCKET", "anvil-cli-test")
+    assert main(["reap", "nobody"]) == 1
+    assert "nobody" in capsys.readouterr().err
+
+
+def test_reconcile_on_an_empty_board(monkeypatch: pytest.MonkeyPatch,
+                                     capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setenv("ANVIL__RUNTIME__TMUX_SOCKET", "anvil-cli-test-empty")
+    assert main(["reconcile"]) == 0
+    assert "no workers" in capsys.readouterr().out
+
+
+def test_the_board_table_has_a_header_for_every_column() -> None:
+    conn = db.open_db()
+    db.migrate(conn)
+    seats.create(conn, uuid="u1", label="w1", workdir="/", model="m", effort="",
+                 brief_path="/b", brief_sha="s", placement={"ticket": "SBX-1"})
+    lines = render_table([seats.require(conn, "w1")]).splitlines()
+    assert lines[0].split() == list(LIST_COLUMNS.values())
+    assert lines[1].split()[0] == "w1"
+    assert lines[1].split()[-2:] == ["SBX-1", "-"]

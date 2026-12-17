@@ -15,6 +15,8 @@ STATES = ("dispatched", "working", "pushed", "pr-open", "in-review", "merged", "
 SYSTEM_ONLY_STATES = frozenset({"merged", "dispatched", "error"})
 KEEP_ON_COMPLETION = frozenset({"pushed", "pr-open", "in-review", "merged", "blocked", "error"})
 SETTABLE = frozenset({"state", "note", "branch", "pr_url", "worktree", "wait_on"})
+PLACEMENT = frozenset({"job_id", "ticket", "repo", "base", "branch", "worktree", "profile",
+                       "role", "brief_verdict", "brief_override", "pr_authorized"})
 LABEL = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 PR_URL = re.compile(r"^https://github\.com/[^/\s]+/[^/\s]+/pull/\d+$")
 GONE = "gone"
@@ -42,6 +44,16 @@ class Seat:
     brief_path: str | None
     brief_sha: str | None
     transcript_path: str | None
+    job_id: str | None
+    ticket: str | None
+    repo: str | None
+    base: str | None
+    profile: str | None
+    role: str | None
+    brief_verdict: str | None
+    brief_override: str | None
+    pr_authorized: int
+    paused: int
     live_status: str | None
     live_source: str | None
     live_at: str | None
@@ -105,7 +117,11 @@ def validate_update(current: Mapping[str, Any], changes: Mapping[str, str]) -> l
 
 def create(conn: sqlite3.Connection, *, uuid: str, label: str, workdir: str, model: str,
            effort: str, brief_path: str, brief_sha: str, config_dir: str | None = None,
-           account: str | None = None) -> Seat:
+           account: str | None = None, placement: Mapping[str, Any] | None = None) -> Seat:
+    extra = dict(placement or {})
+    unknown = set(extra) - PLACEMENT
+    if unknown:
+        raise SeatError(f"cannot place a seat with {', '.join(sorted(unknown))}")
     if not LABEL.match(label):
         raise SeatError(f"label {label!r}: use 1–40 lowercase letters, digits and dashes, "
                         "starting with a letter or digit")
@@ -119,6 +135,8 @@ def create(conn: sqlite3.Connection, *, uuid: str, label: str, workdir: str, mod
                 (uuid, label, workdir, model, effort, account, config_dir, brief_path, brief_sha,
                  now, now, now))
             _history(conn, uuid, "state", None, "dispatched", actor="anvil", at=now)
+            for key, value in extra.items():
+                conn.execute(f"UPDATE seats SET {key} = ? WHERE uuid = ?", (value, uuid))
     except sqlite3.IntegrityError as clash:
         raise SeatError(f"label {label!r} is already used by a live seat") from clash
     return get(conn, uuid)

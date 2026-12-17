@@ -20,6 +20,8 @@ class LaunchSpec:
     compact_window: int = 300_000
     config_dir: str | None = None
     resume: bool = False
+    fork_from: str | None = None
+    boot_timeout: float | None = None
     env: dict[str, str] = field(default_factory=dict[str, str])
 
 
@@ -42,7 +44,12 @@ def unset_flags(spec: LaunchSpec) -> list[str]:
 
 
 def claude_argv(spec: LaunchSpec) -> list[str]:
-    identity = ["--resume", spec.uuid] if spec.resume else ["--session-id", spec.uuid]
+    if spec.fork_from:
+        identity = ["--resume", spec.fork_from, "--fork-session", "--session-id", spec.uuid]
+    elif spec.resume:
+        identity = ["--resume", spec.uuid]
+    else:
+        identity = ["--session-id", spec.uuid]
     effort = ["--effort", spec.effort] if spec.effort else []
     return [spec.claude_bin, *identity, "--model", spec.model, *effort,
             "--dangerously-skip-permissions", "--settings", str(spec.settings_path)]

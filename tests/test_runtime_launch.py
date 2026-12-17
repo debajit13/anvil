@@ -48,3 +48,10 @@ def test_resume_replaces_session_id() -> None:
 
 def test_no_effort_means_no_flag() -> None:
     assert "--effort" not in launch_line(spec(effort=""))
+
+
+def test_a_fork_resumes_the_source_under_a_fresh_id() -> None:
+    words = shlex.split(launch_line(spec(fork_from="src-uuid")).split("&& exec ", 1)[1])
+    start = words.index("--resume")
+    assert words[start:start + 5] == ["--resume", "src-uuid", "--fork-session", "--session-id",
+                                      UUID]
