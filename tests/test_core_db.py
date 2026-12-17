@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import multiprocessing
 import sqlite3
 from pathlib import Path
 
@@ -72,3 +73,20 @@ def test_split_statements_keeps_semicolons_inside_strings() -> None:
 def test_split_statements_refuses_an_unterminated_one() -> None:
     with pytest.raises(MigrationError, match="unterminated"):
         db.split_statements("CREATE TABLE t (x INT)")
+
+
+def _open_and_migrate(target: str) -> int:
+    conn = db.open_db(Path(target))
+    try:
+        db.migrate(conn)
+        return len(db.applied_versions(conn))
+    finally:
+        conn.close()
+
+
+def test_concurrent_first_opens_of_a_fresh_database_all_succeed(tmp_path: Path) -> None:
+    target = str(tmp_path / "fresh" / "anvil.db")
+    context = multiprocessing.get_context("spawn")
+    with context.Pool(6) as pool:
+        counts = pool.map(_open_and_migrate, [target] * 6)
+    assert counts == [len(db.bundled_migrations())] * 6

@@ -120,3 +120,9 @@ conventions = ["uv run pytest"]
 def test_json_names_every_source(tmp_path: Path) -> None:
     text = config.to_json(config.load(tmp_path / "none.toml", {}))
     assert '"workers.max_live": "default"' in text
+
+
+def test_load_reads_the_process_environment_by_default(monkeypatch: pytest.MonkeyPatch,
+                                                       tmp_path: Path) -> None:
+    monkeypatch.setenv("ANVIL__RUNTIME__TMUX_SOCKET", "from-env")
+    assert config.load(tmp_path / "none.toml").config.runtime.tmux_socket == "from-env"
