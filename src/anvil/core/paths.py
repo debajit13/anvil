@@ -1,0 +1,69 @@
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+HOME_ENV = "ANVIL_HOME"
+CONFIG_ENV = "ANVIL_CONFIG"
+
+
+def anvil_home() -> Path:
+    override = os.environ.get(HOME_ENV)
+    return Path(override).expanduser() if override else Path.home() / ".anvil"
+
+
+def config_file() -> Path:
+    override = os.environ.get(CONFIG_ENV)
+    if override:
+        return Path(override).expanduser()
+    base = os.environ.get("XDG_CONFIG_HOME")
+    root = Path(base).expanduser() if base else Path.home() / ".config"
+    return root / "anvil" / "config.toml"
+
+
+def db_path() -> Path:
+    return anvil_home() / "anvil.db"
+
+
+def briefs_dir() -> Path:
+    return anvil_home() / "briefs"
+
+
+def relays_dir() -> Path:
+    return anvil_home() / "relays"
+
+
+def logs_dir() -> Path:
+    return anvil_home() / "logs"
+
+
+def handoff_dir() -> Path:
+    return anvil_home() / "handoff"
+
+
+def artifacts_dir() -> Path:
+    return anvil_home() / "artifacts"
+
+
+def worktrees_dir() -> Path:
+    return anvil_home() / "worktrees"
+
+
+def review_dir() -> Path:
+    return anvil_home() / "review"
+
+
+def hooks_dir() -> Path:
+    return anvil_home() / "hooks"
+
+
+def hooks_settings() -> Path:
+    return hooks_dir() / "settings.json"
+
+
+def launch_dir() -> Path:
+    return anvil_home() / "launch"
+
+
+def locks_dir() -> Path:
+    return anvil_home() / "locks"
