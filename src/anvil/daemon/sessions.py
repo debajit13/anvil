@@ -8,6 +8,7 @@ from typing import Protocol
 from anvil.core import clock
 from anvil.events import store
 from anvil.events import watch as watching
+from anvil.events.wake import Verdict as WakeVerdict
 from anvil.events.watch import Watch
 from anvil.fleet import seats
 from anvil.runtime.deliver import Delivery, Mode
@@ -48,8 +49,9 @@ class _SeatTick:
     now: datetime
     report: TickReport
 
-    def emit(self, kind: str, key: str, text: str) -> None:
-        added = store.add(self.conn, SOURCE, kind, key, text, now=self.now)
+    def emit(self, kind: str, key: str, text: str,
+             verdict: WakeVerdict | None = None) -> None:
+        added = store.add(self.conn, SOURCE, kind, key, text, now=self.now, verdict=verdict)
         if added.new:
             self.report.events.append(f"{kind} {key}")
 
@@ -91,6 +93,10 @@ def _gone(tick_: _SeatTick) -> None:
     if watch.gone_told or seat.paused:
         return
     watch.gone_told = 1
+    if seat.state == "merged":
+        tick_.emit("seat.gone", seat.uuid, f"{_label(seat)}: its terminal closed after the "
+                                           "merge; the steward reaps it", verdict="log")
+        return
     tick_.emit("seat.gone", seat.uuid,
                f"{_label(seat)}: its terminal went away. `anvil reconcile --apply` resumes it if "
                "its transcript is there; `anvil reap` clears it.")

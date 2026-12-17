@@ -116,8 +116,9 @@ def report_new(conn: sqlite3.Connection, facts: PullFacts) -> list[str]:
     for review in facts.reviews:
         if review.ours:
             continue
+        silent = review.state == "COMMENTED" and not review.body.strip()
         items[f"review:{review.id}"] = (
-            "review", "pr.review",
+            "review", "pr.comment" if silent else "pr.review",
             f"{review.state.lower().replace('_', ' ')} by {review.author} on {url}: "
             f"{_first_line(review.body) or '(no text)'}")
     for thread in facts.threads:
@@ -214,8 +215,23 @@ def reviewable(deps: Deps, facts: PullFacts, policy: RepoPolicy) -> bool:
             and policy.merge_class in ("claude", "both")
             and facts.state == "OPEN" and not facts.draft
             and not merging.held_reason(deps.conn, facts.url)
-            and reviews.for_head(deps.conn, facts.url, facts.head_sha) is None
+            and wants_review(deps.conn, facts)
             and (not config.after_ci or ci_settled(facts, policy)))
+
+
+def finding_threads(facts: PullFacts) -> list[pr_facts.Thread]:
+    return [t for t in facts.threads
+            if t.comments and FINDING_MARK in t.comments[0].body]
+
+
+def wants_review(conn: sqlite3.Connection, facts: PullFacts) -> bool:
+    latest = reviews.for_head(conn, facts.url, facts.head_sha)
+    if latest is None:
+        return True
+    if latest.verdict != "changes":
+        return False
+    ours = finding_threads(facts)
+    return bool(ours) and all(t.resolved for t in ours) and not facts.open_threads()
 
 
 def queue_review(deps: Deps, facts: PullFacts, policy: RepoPolicy) -> bool:
@@ -223,7 +239,7 @@ def queue_review(deps: Deps, facts: PullFacts, policy: RepoPolicy) -> bool:
     if not reviewable(deps, facts, policy):
         return False
     if reviews.rounds(deps.conn, facts.url) >= config.max_rounds:
-        row = reviews.queue(deps.conn, facts.url, facts.head_sha)
+        row = reviews.queue(deps.conn, facts.url, facts.head_sha, force=True)
         reviews.mark(deps.conn, row.id, verdict="skipped", error="round cap",
                      ended_at=clock.stamp())
         deps.gh.run(["api", "-X", "POST", f"repos/{facts.repo}/statuses/{facts.head_sha}",
@@ -233,7 +249,7 @@ def queue_review(deps: Deps, facts: PullFacts, policy: RepoPolicy) -> bool:
                    f"{facts.url} reached the review round cap ({config.max_rounds}). The owner "
                    "decides: merge as is, keep fixing, or close.")
         return False
-    reviews.queue(deps.conn, facts.url, facts.head_sha)
+    reviews.queue(deps.conn, facts.url, facts.head_sha, force=True)
     return True
 
 

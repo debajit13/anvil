@@ -158,6 +158,16 @@ def test_a_vanished_session_is_told_once(conn: sqlite3.Connection,
     assert seats.get(conn, seat.uuid).is_gone
 
 
+def test_a_merged_seat_closing_its_terminal_is_kept_for_the_record(
+        conn: sqlite3.Connection, runtime: FakeRuntime) -> None:
+    seat = make_seat(conn)
+    seats.update(conn, seat.uuid, {"state": "merged"}, actor="anvild")
+    runtime.worker(seat.uuid).status = "gone"
+    run(conn, runtime, ticks=2)
+    gone = [e for e in store.listed(conn) if e.kind == "seat.gone"]
+    assert [e.verdict for e in gone] == ["log"]
+
+
 def test_a_killed_seat_going_away_is_not_news(conn: sqlite3.Connection,
                                               runtime: FakeRuntime) -> None:
     seat = make_seat(conn)

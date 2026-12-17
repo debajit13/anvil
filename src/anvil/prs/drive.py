@@ -32,6 +32,14 @@ def _clip(text: str, limit: int = COMMENT_CHARS) -> str:
     return flat if len(flat) <= limit else flat[:limit - 1] + "…"
 
 
+def _said(text: str, facts: PullFacts) -> str:
+    flat = " ".join(text.replace("<!-- anvil-finding -->", "").split())
+    if len(flat) <= COMMENT_CHARS:
+        return flat
+    return (flat[:COMMENT_CHARS - 1] + "… (cut: read the whole thread with "
+            f"`gh api repos/{facts.repo}/pulls/{facts.number}/comments`)")
+
+
 def threads_need(facts: PullFacts) -> Need | None:
     open_threads = facts.open_threads()
     if not open_threads:
@@ -40,7 +48,7 @@ def threads_need(facts: PullFacts) -> Need | None:
     for thread in open_threads:
         first = thread.comments[0] if thread.comments else None
         where = f"{thread.path}:{thread.line}" if thread.line else thread.path
-        said = _clip(first.body) if first else ""
+        said = _said(first.body, facts) if first else ""
         lines.append(f"- {where} (thread {thread.id}): {said}")
     return Need("threads", (
         f"Your PR {facts.url} has {len(open_threads)} unresolved review "

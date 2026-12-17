@@ -239,3 +239,43 @@ def test_config_has_watch_defaults() -> None:
     config = Config()
     assert config.prs.pass_every == 300
     assert config.prs.probe_every == 60
+
+
+def test_an_empty_review_from_a_thread_reply_is_kept_for_the_record(world: World) -> None:
+    reply = review("COMMENTED", author="owner", body="")
+    fixture = Fixture(world, on_sandbox(reviews=(reply,)))
+    fixture.run()
+    kinds = {e.kind: e.verdict for e in events.listed(world.conn) if e.kind.startswith("pr.")}
+    assert "pr.review" not in kinds
+
+
+def test_a_long_thread_comment_says_where_to_read_the_rest(world: World) -> None:
+    long = thread(body="word " * 200)
+    fixture = Fixture(world, on_sandbox(threads=(long,), checks=(ci(),)))
+    fixture.run()
+    text = fixture.teller.sent[0][1]
+    assert "(cut: read the whole thread with" in text
+
+
+def test_resolving_every_finding_thread_gets_the_same_head_reviewed_again(world: World) -> None:
+    finding = thread(body="**should:** record it\n\n<!-- anvil-finding -->")
+    fixture = Fixture(world, on_sandbox(checks=(ci(), review_status("FAILURE")),
+                                        threads=(finding,)))
+    first = reviews.queue(world.conn, URL, HEAD)
+    reviews.mark(world.conn, first.id, verdict="changes")
+    assert not fixture.run().queued_review
+    resolved = dataclasses.replace(finding, resolved=True)
+    fixture.remote.current = on_sandbox(checks=(ci(), review_status("FAILURE")),
+                                        threads=(resolved,))
+    assert fixture.run().queued_review
+    again = reviews.for_head(world.conn, URL, HEAD)
+    assert again is not None
+    assert (again.round, again.verdict) == (2, "queued")
+    assert not fixture.run().queued_review
+
+
+def test_a_changes_review_without_finding_threads_waits_for_a_push(world: World) -> None:
+    fixture = Fixture(world, on_sandbox(checks=(ci(), review_status("FAILURE"))))
+    first = reviews.queue(world.conn, URL, HEAD)
+    reviews.mark(world.conn, first.id, verdict="changes")
+    assert not fixture.run().queued_review

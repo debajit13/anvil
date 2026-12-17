@@ -43,7 +43,8 @@ def _select(where: str) -> str:
 
 
 def for_head(conn: sqlite3.Connection, url: str, head: str) -> ReviewRow | None:
-    row = conn.execute(_select("WHERE url = ? AND head_sha = ?"), (url, head)).fetchone()
+    row = conn.execute(_select("WHERE url = ? AND head_sha = ? ORDER BY round DESC, id DESC "
+                               "LIMIT 1"), (url, head)).fetchone()
     return _row(row) if row is not None else None
 
 
@@ -71,9 +72,9 @@ def queue(conn: sqlite3.Connection, url: str, head: str, *, now: datetime | None
         existing = for_head(conn, url, head)
         if existing is not None and not force:
             return existing
-        if existing is not None:
-            conn.execute("DELETE FROM reviews WHERE id = ?", (existing.id,))
-        number = rounds(conn, url) + 1
+        if existing is not None and existing.verdict in OPEN_VERDICTS:
+            return existing
+        number = max(rounds(conn, url), existing.round if existing else 0) + 1
         conn.execute("INSERT INTO reviews (url, head_sha, round, verdict, created_at) "
                      "VALUES (?, ?, ?, 'queued', ?)", (url, head, number, at))
     found = for_head(conn, url, head)
