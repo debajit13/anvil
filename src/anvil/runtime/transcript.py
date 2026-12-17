@@ -1,0 +1,109 @@
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from anvil.core import jsonish
+from anvil.core.jsonish import Obj
+
+SENTINEL = "TASK_COMPLETE"
+
+
+@dataclass(frozen=True)
+class Summary:
+    assistant_ids: tuple[str, ...] = ()
+    last_text: str = ""
+    last_message_text: str = ""
+    human_prompts: tuple[str, ...] = ()
+    output_tokens: int = 0
+
+    @property
+    def assistant_count(self) -> int:
+        return len(self.assistant_ids)
+
+    @property
+    def declared_done(self) -> bool:
+        return has_sentinel(self.last_message_text)
+
+
+def has_sentinel(text: str) -> bool:
+    return any(line.strip() == SENTINEL for line in text.splitlines())
+
+
+def project_key(launch_dir: Path) -> str:
+    return re.sub(r"[^A-Za-z0-9-]", "-", str(launch_dir.resolve()))
+
+
+def default_path(config_dir: Path, launch_dir: Path, session_id: str) -> Path:
+    return config_dir / "projects" / project_key(launch_dir) / f"{session_id}.jsonl"
+
+
+@dataclass
+class _Tally:
+    ids: list[str] = field(default_factory=list[str])
+    texts: dict[str, list[str]] = field(default_factory=dict[str, list[str]])
+    prompts: list[str] = field(default_factory=list[str])
+    last_text: str = ""
+    output_tokens: int = 0
+
+    def assistant(self, record: Obj) -> None:
+        message = jsonish.obj(record, "message")
+        message_id = (jsonish.text(message, "id") or jsonish.text(record, "uuid")
+                      or str(len(self.ids)))
+        if message_id not in self.texts:
+            self.texts[message_id] = []
+            self.ids.append(message_id)
+            usage = jsonish.obj(message, "usage")
+            self.output_tokens += jsonish.integer(usage, "output_tokens") or 0
+        for block in map(jsonish.as_obj, jsonish.items(message, "content")):
+            text = jsonish.text(block, "text")
+            if jsonish.text(block, "type") == "text" and text:
+                self.texts[message_id].append(text)
+                self.last_text = text
+
+    def user(self, record: Obj) -> None:
+        content = jsonish.obj(record, "message").get("content")
+        origin = jsonish.text(jsonish.obj(record, "origin"), "kind", "human")
+        if isinstance(content, str) and origin == "human":
+            self.prompts.append(content)
+
+    def summary(self) -> Summary:
+        last_message = "\n".join(self.texts[self.ids[-1]]) if self.ids else ""
+        return Summary(tuple(self.ids), self.last_text, last_message, tuple(self.prompts),
+                       self.output_tokens)
+
+
+def summarize(lines: list[str]) -> Summary:
+    tally = _Tally()
+    for line in lines:
+        record = jsonish.loads_obj(line)
+        if record is None or record.get("isSidechain"):
+            continue
+        kind = jsonish.text(record, "type")
+        if kind == "assistant":
+            tally.assistant(record)
+        elif kind == "user":
+            tally.user(record)
+    return tally.summary()
+
+
+@dataclass
+class TranscriptReader:
+    path: Path
+    _stamp: tuple[float, int] | None = None
+    _summary: Summary = field(default_factory=Summary)
+
+    def summary(self) -> Summary:
+        try:
+            info = self.path.stat()
+        except OSError:
+            return self._summary
+        stamp = (info.st_mtime, info.st_size)
+        if stamp != self._stamp:
+            self._summary = summarize(self.path.read_text(errors="replace").splitlines())
+            self._stamp = stamp
+        return self._summary
+
+    def exists(self) -> bool:
+        return self.path.exists()

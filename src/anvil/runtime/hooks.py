@@ -1,0 +1,81 @@
+from __future__ import annotations
+
+import json
+import shlex
+import sqlite3
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from anvil.core import io, jsonish, paths
+from anvil.core.jsonish import Obj
+
+EVENTS = ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification", "Stop",
+          "SubagentStop", "SessionEnd")
+TOOL_EVENTS = frozenset({"PreToolUse", "PostToolUse"})
+HOOK_MODULE = "anvil.runtime.hook"
+STATUSLINE_MODULE = "anvil.runtime.statusline"
+
+
+@dataclass(frozen=True)
+class HookEvent:
+    id: int
+    session_id: str
+    event: str
+    payload: Obj
+    at: str
+
+    @property
+    def notification_type(self) -> str:
+        return jsonish.text(self.payload, "notification_type")
+
+    @property
+    def tool_name(self) -> str:
+        return jsonish.text(self.payload, "tool_name")
+
+    @property
+    def prompt(self) -> str:
+        return jsonish.text(self.payload, "prompt")
+
+
+def module_command(python: str, module: str, *args: str) -> str:
+    return shlex.join([python, "-I", "-m", module, *args])
+
+
+def settings_document(python: str | None = None) -> dict[str, Any]:
+    interpreter = python or sys.executable
+    hooks: dict[str, list[dict[str, Any]]] = {}
+    for event in EVENTS:
+        block: dict[str, Any] = {"hooks": [{"type": "command",
+                                            "command": module_command(interpreter, HOOK_MODULE,
+                                                                      event)}]}
+        if event in TOOL_EVENTS:
+            block["matcher"] = "*"
+        hooks[event] = [block]
+    return {
+        "hooks": hooks,
+        "statusLine": {"type": "command",
+                       "command": module_command(interpreter, STATUSLINE_MODULE)},
+        "remoteControlAtStartup": False,
+    }
+
+
+def write_settings(target: Path | None = None, python: str | None = None) -> Path:
+    destination = target or paths.hooks_settings()
+    io.atomic_write(destination, json.dumps(settings_document(python), indent=2) + "\n")
+    return destination
+
+
+def events_for(conn: sqlite3.Connection, session_id: str, *, after_id: int = 0,
+               limit: int = 200) -> list[HookEvent]:
+    rows = conn.execute("SELECT id, session_id, event, payload, at FROM hook_events "
+                        "WHERE session_id = ? AND id > ? ORDER BY id DESC LIMIT ?",
+                        (session_id, after_id, limit)).fetchall()
+    return [_event(row) for row in reversed(rows)]
+
+
+def _event(row: sqlite3.Row) -> HookEvent:
+    payload = jsonish.loads_obj(str(row["payload"])) or {}
+    return HookEvent(int(row["id"]), str(row["session_id"]), str(row["event"]), payload,
+                     str(row["at"]))

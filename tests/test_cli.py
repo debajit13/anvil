@@ -51,3 +51,26 @@ def test_db_migrate_then_status(scratch_home: Path, capsys: pytest.CaptureFixtur
     assert main(["db", "migrate"]) == 0
     assert "up to date" in capsys.readouterr().out
     assert (scratch_home / "home" / "anvil.db").exists()
+
+
+def test_list_on_an_empty_board(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["list"]) == 0
+    assert capsys.readouterr().out.strip() == "no seats"
+
+
+def test_set_self_outside_a_worker_is_refused(monkeypatch: pytest.MonkeyPatch,
+                                              capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.delenv("ANVIL_SEAT", raising=False)
+    monkeypatch.delenv("TMUX_PANE", raising=False)
+    assert main(["set", "self", "state=done"]) == 1
+    assert "only inside a worker" in capsys.readouterr().err
+
+
+def test_set_needs_key_value_pairs(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["set", "self", "done"]) == 2
+    assert "key=value" in capsys.readouterr().err
+
+
+def test_send_to_an_unknown_seat(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["send", "ghost", "hello"]) == 1
+    assert "no seat named 'ghost'" in capsys.readouterr().err
