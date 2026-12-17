@@ -1,0 +1,118 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "number": 2,
+        "state": "OPEN",
+        "isDraft": false,
+        "title": "[SPIKE] Facts for Anvil: statuses and reviews",
+        "body": "Throwaway PR for verifying the GitHub API calls Anvil uses. It will be closed, not merged.",
+        "headRefName": "spike-github-facts",
+        "baseRefName": "main",
+        "headRefOid": "55b4999d5112265104b4d7c6480c1094c86644bf",
+        "author": {
+          "login": "owner"
+        },
+        "mergeable": "MERGEABLE",
+        "mergeStateStatus": "CLEAN",
+        "reviewDecision": null,
+        "labels": {
+          "nodes": []
+        },
+        "files": {
+          "totalCount": 1,
+          "nodes": [
+            {
+              "path": "calc.py",
+              "additions": 4,
+              "deletions": 0
+            }
+          ]
+        },
+        "reviews": {
+          "nodes": [
+            {
+              "id": "PRR_kwDOWWt_Gc8AAAABfKAm9Q",
+              "state": "COMMENTED",
+              "author": {
+                "login": "owner"
+              },
+              "commit": {
+                "oid": "55b4999d5112265104b4d7c6480c1094c86644bf"
+              },
+              "submittedAt": "2026-12-17T05:50:10Z",
+              "body": "<!-- anvil-review head=55b4999d5112265104b4d7c6480c1094c86644bf round=1 -->\nSpike review: one should-fix finding."
+            }
+          ]
+        },
+        "reviewThreads": {
+          "nodes": [
+            {
+              "id": "PRRT_kwDOWWt_Gc7FZ7Ez",
+              "isResolved": false,
+              "isOutdated": false,
+              "path": "calc.py",
+              "line": 10,
+              "comments": {
+                "nodes": [
+                  {
+                    "id": "PRRC_kwDOWWt_Gc8AAAABJ4Llbw",
+                    "author": {
+                      "login": "owner"
+                    },
+                    "body": "should: double(a) could reuse add(a, a)."
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "commits": {
+          "nodes": [
+            {
+              "commit": {
+                "oid": "55b4999d5112265104b4d7c6480c1094c86644bf",
+                "status": {
+                  "state": "SUCCESS",
+                  "contexts": [
+                    {
+                      "context": "anvil/claude-review",
+                      "state": "SUCCESS",
+                      "creator": {
+                        "login": "owner"
+                      },
+                      "createdAt": "2026-12-17T05:49:46Z"
+                    }
+                  ]
+                },
+                "statusCheckRollup": {
+                  "state": "SUCCESS",
+                  "contexts": {
+                    "nodes": [
+                      {
+                        "__typename": "CheckRun",
+                        "name": "GitGuardian Security Checks",
+                        "conclusion": "SUCCESS",
+                        "status": "COMPLETED",
+                        "isRequired": false
+                      },
+                      {
+                        "__typename": "StatusContext",
+                        "context": "anvil/claude-review",
+                        "state": "SUCCESS",
+                        "isRequired": false,
+                        "creator": {
+                          "login": "owner"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}
