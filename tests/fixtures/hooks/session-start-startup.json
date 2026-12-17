@@ -1,0 +1,8 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "/Users/owner/.claude/projects/-private-tmp-anvil-dev-launch/00000000-0000-4000-8000-000000000001.jsonl",
+  "cwd": "/private/tmp/anvil-dev/launch",
+  "hook_event_name": "SessionStart",
+  "source": "startup",
+  "model": "claude-haiku-5-5"
+}

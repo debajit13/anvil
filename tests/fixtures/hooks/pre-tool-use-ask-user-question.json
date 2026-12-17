@@ -1,0 +1,36 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "/Users/owner/.claude/projects/-private-tmp-anvil-dev-launch/00000000-0000-4000-8000-000000000001.jsonl",
+  "cwd": "/private/tmp/anvil-dev/launch",
+  "prompt_id": "00000000-0000-4000-8000-000000000005",
+  "permission_mode": "bypassPermissions",
+  "effort": {
+    "level": "low"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "AskUserQuestion",
+  "tool_input": {
+    "questions": [
+      {
+        "question": "Should the spike file be red or blue?",
+        "header": "File color",
+        "options": [
+          {
+            "label": "Red",
+            "description": "Make the spike file red."
+          },
+          {
+            "label": "Blue",
+            "description": "Make the spike file blue."
+          }
+        ],
+        "multiSelect": false
+      }
+    ]
+  },
+  "tool_use_id": "toolu_01PuzjLhbmuuCAK7JhPAxa5K"
+}

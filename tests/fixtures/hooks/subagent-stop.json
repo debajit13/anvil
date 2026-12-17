@@ -1,0 +1,21 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000006",
+  "transcript_path": "/Users/owner/.claude/projects/-private-tmp-anvil-dev-launch/00000000-0000-4000-8000-000000000006.jsonl",
+  "cwd": "/private/tmp/anvil-dev/launch",
+  "prompt_id": "00000000-0000-4000-8000-000000000007",
+  "permission_mode": "bypassPermissions",
+  "agent_id": "ac667fcc5470b07f1",
+  "agent_type": "",
+  "effort": {
+    "level": "low"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "SubagentStop",
+  "stop_hook_active": false,
+  "agent_transcript_path": "/Users/owner/.claude/projects/-private-tmp-anvil-dev-launch/00000000-0000-4000-8000-000000000006/subagents/agent-ac667fcc5470b07f1.jsonl",
+  "background_tasks": [],
+  "session_crons": []
+}

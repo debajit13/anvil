@@ -1,0 +1,8 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000002",
+  "transcript_path": "/Users/owner/.claude/projects/-private-tmp-anvil-dev-launch/00000000-0000-4000-8000-000000000002.jsonl",
+  "cwd": "/private/tmp/anvil-dev/launch",
+  "prompt_id": "00000000-0000-4000-8000-000000000008",
+  "hook_event_name": "SessionEnd",
+  "reason": "other"
+}

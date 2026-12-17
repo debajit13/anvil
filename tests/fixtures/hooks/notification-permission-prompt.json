@@ -1,0 +1,9 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "/Users/owner/.claude/projects/-private-tmp-anvil-dev-launch/00000000-0000-4000-8000-000000000001.jsonl",
+  "cwd": "/private/tmp/anvil-dev/launch",
+  "prompt_id": "00000000-0000-4000-8000-000000000005",
+  "hook_event_name": "Notification",
+  "message": "Claude needs your permission",
+  "notification_type": "permission_prompt"
+}

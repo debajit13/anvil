@@ -1,0 +1,9 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "/Users/owner/.claude/projects/-private-tmp-anvil-dev-launch/00000000-0000-4000-8000-000000000001.jsonl",
+  "cwd": "/private/tmp/anvil-dev/launch",
+  "prompt_id": "00000000-0000-4000-8000-000000000003",
+  "permission_mode": "bypassPermissions",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "Use the Bash tool to run: sleep 6 && echo spike-done . Then write the word hello into /tmp/anvil-dev/spike/hello.txt with the Write tool, then reply with exactly one line: TASK_COMPLETE"
+}

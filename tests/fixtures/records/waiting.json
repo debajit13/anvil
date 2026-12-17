@@ -1,0 +1,23 @@
+{
+  "pid": 45704,
+  "sessionId": "00000000-0000-4000-8000-000000000009",
+  "cwd": "/private/tmp/anvil-dev/launch",
+  "startedAt": 1797484122471,
+  "procStart": "Thu Dec 17 05:08:42 2026",
+  "version": "2.1.351",
+  "peerProtocol": 1,
+  "peerFeatures": [
+    "notify_idle",
+    "reply_across_default_dirs",
+    "artifact_yield"
+  ],
+  "kind": "interactive",
+  "entrypoint": "cli",
+  "pidDomain": "darwin",
+  "asksForConvertedSkills": true,
+  "tmux": "00000000-0000-4000-8000-000000000009:@4.%4",
+  "status": "waiting",
+  "updatedAt": 1797484228466,
+  "statusUpdatedAt": 1797484228466,
+  "waitingFor": "input needed"
+}
