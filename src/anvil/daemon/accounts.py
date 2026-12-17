@@ -13,6 +13,7 @@ from anvil.core.config import Config
 from anvil.events import store as events
 from anvil.fleet import accounts
 from anvil.fleet.accounts import Profile, Reading
+from anvil.fleet.spawn import worker_env
 from anvil.runtime import hooks
 from anvil.runtime.base import BootError, Session
 from anvil.runtime.launch import LaunchSpec
@@ -20,7 +21,8 @@ from anvil.runtime.launch import LaunchSpec
 SOURCE = "accounts"
 POOL_ASK_KEY = "pool"
 LOGGED_OUT = re.compile(r"(?i)(select login method|please run /login|not logged in|"
-                        r"log in to|sign in to)")
+                        r"run /theme|choose the text style|light mode \(ansi colors only\)|"
+                        r"dark mode \(colorblind-friendly\))")
 
 
 class Controls(Protocol):
@@ -131,7 +133,8 @@ def _launch_probe(deps: Deps, profile: Profile, now: datetime) -> None:
     runtime = deps.config.runtime
     spec = LaunchSpec(uuid=probe_uuid, model=deps.config.models.small, effort="",
                       launch_dir=paths.launch_dir(), settings_path=hooks.write_settings(),
-                      claude_bin=runtime.claude_bin, config_dir=profile.config_dir)
+                      claude_bin=runtime.claude_bin, config_dir=profile.config_dir,
+                      env=worker_env(paths.anvil_home()))
     with db.transaction(deps.conn):
         deps.conn.execute("INSERT OR REPLACE INTO account_probes (profile, uuid, started_at) "
                           "VALUES (?, ?, ?)", (profile.name, probe_uuid, clock.stamp(now)))

@@ -225,3 +225,27 @@ def test_the_board_shows_each_account_and_the_pool(world: World) -> None:
     assert cards["work"]["verdict"] == "resting"
     assert cards["default"]["verdict"] == "unread"
     assert board["pool"]["verdict"] == "ok"
+
+
+FIXTURES = Path(__file__).parent / "fixtures" / "panes"
+
+
+@pytest.mark.parametrize("pane", ["onboarding-theme.txt", "login-method.txt"])
+def test_a_profile_that_was_never_set_up_is_logged_out(conn: sqlite3.Connection,
+                                                       pane: str) -> None:
+    runtime = ProbeRuntime(boot_tail=(FIXTURES / pane).read_text())
+    one = AccountsConfig(profiles=["work"], dirs={"work": "/profiles/work"})
+    loop.tick(deps(conn, runtime, one), NOW)
+    latest = accounts.latest(conn, "work")
+    assert latest is not None
+    assert latest.state == "logged_out"
+
+
+def test_an_idle_prompt_is_not_mistaken_for_a_login(conn: sqlite3.Connection) -> None:
+    assert not loop.LOGGED_OUT.search((FIXTURES / "idle.txt").read_text())
+
+
+def test_the_probe_reports_to_this_anvil_home(conn: sqlite3.Connection) -> None:
+    runtime = ProbeRuntime()
+    loop.tick(deps(conn, runtime, AccountsConfig(profiles=["default"])), NOW)
+    assert runtime.started[0].env["ANVIL_HOME"].endswith("/home")
