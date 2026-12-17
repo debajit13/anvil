@@ -3,47 +3,25 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import sqlite3
-import sys
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 from anvil.cli.common import USAGE_ERROR, help_handler
-from anvil.core import config as configuration
-from anvil.core import db
-from anvil.core.clock import SystemClock
-from anvil.fleet import board, seats, spawn
+from anvil.cli.fleetctx import SEAT_ENV, Fleet, fail
+from anvil.core import paths
+from anvil.fleet import board, reap, seats, spawn
 from anvil.runtime import claude_tmux
-from anvil.runtime.claude_tmux import TmuxClaudeRuntime
 from anvil.runtime.deliver import Delivery, Mode
 
-SEAT_ENV = "ANVIL_SEAT"
 TIMED_OUT = 1
 GONE_EXIT = 3
-LIST_COLUMNS = ("label", "state", "live_status", "live_source", "assistant_count", "model",
-                "note")
-
-
-class Fleet:
-    def __init__(self) -> None:
-        self.config = configuration.load().config
-        self.conn: sqlite3.Connection = db.open_db()
-        db.migrate(self.conn)
-        self.clock = SystemClock()
-        self.runtime: TmuxClaudeRuntime = claude_tmux.build(self.config.runtime, self.conn,
-                                                            self.clock)
-
-    def seat(self, name: str) -> seats.Seat:
-        return seats.require(self.conn, name)
-
-    def caller_label(self) -> str | None:
-        uuid = os.environ.get(SEAT_ENV)
-        found = seats.find(self.conn, uuid) if uuid else None
-        return found.label if found else None
-
-    def close(self) -> None:
-        self.conn.close()
+LIST_COLUMNS = {"label": "LABEL", "state": "STATE", "live_status": "LIVE",
+                "live_source": "SOURCE", "assistant_count": "MSGS", "model": "MODEL",
+                "ticket": "TICKET", "note": "NOTE"}
+SAFETY_NOTE = ("Workers run with every permission: the boundary is the worktree, the dispatch "
+               "rules and Anvil's gates, not a sandbox.")
+SAFETY_MARK = ".safety-note-shown"
 
 
 def register(commands: Any) -> None:
@@ -59,14 +37,32 @@ def register(commands: Any) -> None:
 
 def _spawn_parser(commands: Any) -> None:
     parser: argparse.ArgumentParser = commands.add_parser(
-        "spawn", help="start a worker on a task")
-    parser.add_argument("label", help="the worker's name on the board")
-    task = parser.add_mutually_exclusive_group(required=True)
-    task.add_argument("--task", help="the task text")
-    task.add_argument("--task-file", type=Path, help="a file holding the task")
-    parser.add_argument("--cwd", type=Path, default=Path.cwd(),
-                        help="the directory the worker works in (default: here)")
-    parser.add_argument("--model", help="the model (default: the mid model in config)")
+        "spawn", help="start a worker on a task or a ticket",
+        description="Plans, checks holds and capacity, lints the brief, provisions a worktree "
+                    "and launches a worker. A refused spawn creates nothing.")
+    parser.add_argument("label", nargs="?", help="the worker's name (default: from the ticket)")
+    task = parser.add_mutually_exclusive_group()
+    task.add_argument("--task", help="the brief as text")
+    task.add_argument("--task-file", type=Path, help="a file holding the brief")
+    parser.add_argument("--profile", help="generate the brief from --ticket with this profile")
+    parser.add_argument("--ticket", help="the issue: PREFIX-N or owner/repo#N")
+    parser.add_argument("--repo", help="a repository from config [repos]")
+    place = parser.add_mutually_exclusive_group()
+    place.add_argument("--new-worktree", action="store_true",
+                       help="make a worktree on a new branch from origin/<base>")
+    place.add_argument("--no-worktree", action="store_true",
+                       help="reading work: an artifacts directory instead of a checkout")
+    place.add_argument("--cwd", type=Path, help="work in this directory (default: here)")
+    parser.add_argument("--model", help="the model (default: by role from config [models])")
+    parser.add_argument("--pr-authorized", action="store_true",
+                        help="let the worker open one pull request")
+    parser.add_argument("--allow-unlinted", metavar="WHY",
+                        help="dispatch despite lint errors; the reason is recorded")
+    parser.add_argument("--force", metavar="WHY",
+                        help="skip the ticket hold checks; the reason is recorded")
+    parser.add_argument("--resume", metavar="JOB", help="start a new attempt on an active job")
+    parser.add_argument("--fork", metavar="SEAT",
+                        help="a new worker carrying another worker's conversation")
     parser.set_defaults(handler=run_spawn)
 
 
@@ -142,24 +138,45 @@ def _messages_parser(commands: Any) -> None:
     group.set_defaults(handler=help_handler(group))
 
 
-def _fail(message: str, code: int = 1) -> int:
-    print(f"anvil: {message}", file=sys.stderr)
-    return code
+def spawn_request(args: argparse.Namespace) -> spawn.Request:
+    return spawn.Request(
+        label=args.label, task=args.task, task_file=args.task_file, profile=args.profile,
+        ticket=args.ticket, repo=args.repo, cwd=args.cwd, model=args.model,
+        new_worktree=args.new_worktree, no_worktree=args.no_worktree,
+        allow_unlinted=args.allow_unlinted, force=args.force, resume_job=args.resume,
+        fork=args.fork, pr_authorized=args.pr_authorized)
 
 
 def run_spawn(args: argparse.Namespace) -> int:
-    task = args.task if args.task is not None else args.task_file.read_text()
     fleet = Fleet()
     try:
-        made = spawn.spawn(fleet.conn, fleet.runtime, fleet.config,
-                           spawn.Request(args.label, task, args.cwd, args.model))
+        made = spawn.spawn(fleet.spawn_deps(), spawn_request(args))
     except (spawn.SpawnError, seats.SeatError) as problem:
-        return _fail(str(problem))
+        return fail(str(problem))
     finally:
         fleet.close()
-    print(f"spawned {made.seat.label} ({made.seat.uuid}) model {made.seat.model}")
-    print(f"  brief  {made.brief_path}")
+    seat = made.seat
+    print(f"spawned {seat.label} ({seat.uuid})")
+    print(f"  model    {seat.model} {seat.effort or ''}".rstrip() + f"  ({made.model_why})")
+    print(f"  workdir  {seat.workdir}")
+    if seat.branch:
+        print(f"  branch   {seat.branch}")
+    print(f"  brief    {made.brief_path}")
+    if made.verdict:
+        print(f"  verdict  {made.verdict.summary}")
+    for finding in made.findings:
+        print(f"  {finding.severity:<8} {finding.rule}: {finding.message}")
+    show_safety_note()
     return 0
+
+
+def show_safety_note() -> None:
+    mark = paths.anvil_home() / SAFETY_MARK
+    if mark.exists():
+        return
+    print(f"note: {SAFETY_NOTE}")
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    mark.write_text("shown\n")
 
 
 def run_list(args: argparse.Namespace) -> int:
@@ -182,7 +199,7 @@ def render_table(rows: list[seats.Seat]) -> str:
     if not rows:
         return "no seats"
     cells = [[_cell(getattr(seat, column)) for column in LIST_COLUMNS] for seat in rows]
-    header = ["LABEL", "STATE", "LIVE", "SOURCE", "MSGS", "MODEL", "NOTE"]
+    header = list(LIST_COLUMNS.values())
     widths = [max(len(h), *(len(row[i]) for row in cells)) for i, h in enumerate(header)]
     lines = ["  ".join(h.ljust(w) for h, w in zip(header, widths, strict=True))]
     lines += ["  ".join(c.ljust(w) for c, w in zip(row, widths, strict=True)).rstrip()
@@ -205,7 +222,7 @@ def _send_mode(args: argparse.Namespace) -> tuple[Mode, float]:
 
 def run_send(args: argparse.Namespace) -> int:
     if (args.text is None) == (args.file is None):
-        return _fail("give the message as TEXT or --file, not both", USAGE_ERROR)
+        return fail("give the message as TEXT or --file, not both", USAGE_ERROR)
     text = args.text if args.text is not None else args.file.read_text()
     mode, timeout = _send_mode(args)
     fleet = Fleet()
@@ -214,7 +231,7 @@ def run_send(args: argparse.Namespace) -> int:
         sent = fleet.runtime.deliver(target.uuid, text, fleet.caller_label(), mode,
                                      timeout=timeout)
     except seats.SeatError as problem:
-        return _fail(str(problem))
+        return fail(str(problem))
     finally:
         fleet.close()
     return report_delivery(target.label, sent)
@@ -234,11 +251,11 @@ def run_wait(args: argparse.Namespace) -> int:
         seat = board.wait_for(fleet.conn, fleet.runtime, fleet.clock, target.uuid, until=until,
                               timeout=args.timeout)
     except seats.SeatError as problem:
-        return _fail(str(problem))
+        return fail(str(problem))
     finally:
         fleet.close()
     if seat is None:
-        return _fail(f"{target.label}: still not there after {args.timeout:.0f}s", TIMED_OUT)
+        return fail(f"{target.label}: still not there after {args.timeout:.0f}s", TIMED_OUT)
     print(f"{seat.label}: {seat.state}, {seat.live_status}"
           + (f", completed {seat.completed_at}" if seat.completed_at else ""))
     return GONE_EXIT if seat.is_gone and not seat.completed_at else 0
@@ -256,7 +273,7 @@ def run_set(args: argparse.Namespace) -> int:
     try:
         changes = seats.parse_assignments(args.assignments)
     except ValueError as problem:
-        return _fail(str(problem), USAGE_ERROR)
+        return fail(str(problem), USAGE_ERROR)
     fleet = Fleet()
     try:
         own = args.target == "self"
@@ -264,7 +281,7 @@ def run_set(args: argparse.Namespace) -> int:
         updated = seats.set_fields(fleet.conn, target.uuid, changes,
                                    actor="worker" if own else "owner")
     except seats.SeatError as problem:
-        return _fail(str(problem))
+        return fail(str(problem))
     finally:
         fleet.close()
     shown = ", ".join(f"{key}={getattr(updated, key)}" for key in changes)
@@ -277,7 +294,7 @@ def run_attach(args: argparse.Namespace) -> int:
     try:
         argv = fleet.runtime.attach_command(fleet.seat(args.label).uuid, args.watch)
     except seats.SeatError as problem:
-        return _fail(str(problem))
+        return fail(str(problem))
     finally:
         fleet.close()
     os.execvp(argv[0], argv)
@@ -286,17 +303,13 @@ def run_attach(args: argparse.Namespace) -> int:
 def run_kill(args: argparse.Namespace) -> int:
     fleet = Fleet()
     try:
-        target = fleet.seat(args.label)
-        fleet.runtime.stop(target.uuid)
-        if args.forget:
-            seats.forget(fleet.conn, target.uuid)
-        else:
-            seats.refresh(fleet.conn, fleet.runtime, target)
+        target = reap.kill(fleet.reap_deps(), args.label, forget=args.forget)
     except seats.SeatError as problem:
-        return _fail(str(problem))
+        return fail(str(problem))
     finally:
         fleet.close()
-    print(f"{target.label}: stopped" + (" and forgotten" if args.forget else ""))
+    kept = "and forgotten" if args.forget else "(checkouts and job kept)"
+    print(f"{target.label}: stopped {kept}")
     return 0
 
 

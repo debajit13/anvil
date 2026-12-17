@@ -46,7 +46,8 @@ class TmuxClaudeRuntime:
         return Session(spec.uuid, self.attach_command(spec.uuid, read_only=False))
 
     def _wait_for_box(self, spec: LaunchSpec) -> None:
-        deadline = self.clock.monotonic() + self.boot_timeout
+        timeout = spec.boot_timeout or self.boot_timeout
+        deadline = self.clock.monotonic() + timeout
         answered_trust = False
         tail = ""
         while self.clock.monotonic() < deadline:
@@ -68,7 +69,7 @@ class TmuxClaudeRuntime:
                 raise BootError(spec.uuid, f"an unexpected {view.dialog} dialog at boot", tail)
             self.clock.sleep(BOOT_POLL)
         self.tmux.kill_session(spec.uuid)
-        raise BootError(spec.uuid, f"no prompt within {self.boot_timeout:.0f}s", tail)
+        raise BootError(spec.uuid, f"no prompt within {timeout:.0f}s", tail)
 
     def events(self, uuid: str) -> list[hooks.HookEvent]:
         return hooks.events_for(self.conn, uuid, limit=RECENT_EVENTS)
@@ -127,6 +128,9 @@ class TmuxClaudeRuntime:
 
     def attach_command(self, uuid: str, read_only: bool) -> list[str]:
         return self.tmux.attach_argv(uuid, read_only=read_only)
+
+    def sessions(self) -> list[str]:
+        return self.tmux.session_names()
 
     def pane_text(self, uuid: str) -> str:
         raw = self.tmux.capture(uuid, styles=False)

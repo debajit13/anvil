@@ -11,6 +11,7 @@ from anvil.core import config as configuration
 from anvil.core import db, paths
 from anvil.core.clock import SystemClock
 from anvil.fleet import board, seats, spawn
+from anvil.github.gh import Gh
 from anvil.runtime import claude_tmux
 from anvil.runtime.claude_tmux import TmuxClaudeRuntime
 
@@ -42,10 +43,12 @@ def test_a_worker_boots_finishes_and_takes_a_held_message(
     conn, runtime = fleet
     work = tmp_path / "work"
     work.mkdir()
-    task = ("Write hello.txt here containing the single line \"hi\". Then run "
-            "`anvil set self state=done` and end with TASK_COMPLETE.")
-    made = spawn.spawn(conn, runtime, configuration.load().config,
-                       spawn.Request("live", task, work, MODEL))
+    task = ("# Write hello\n\nWrite hello.txt here containing the single line \"hi\". Then "
+            "run `anvil set self state=done` and end with TASK_COMPLETE.\n\n## Acceptance\n"
+            "- [ ] hello.txt holds `hi`\n")
+    deps = spawn.Deps(conn=conn, runtime=runtime, config=configuration.load().config,
+                      gh=Gh())
+    made = spawn.spawn(deps, spawn.Request(label="live", task=task, cwd=work, model=MODEL))
     done = board.wait_for(conn, runtime, SystemClock(), made.seat.uuid, until=board.finished,
                           timeout=180)
     assert done is not None
