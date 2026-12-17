@@ -254,6 +254,13 @@ def test_writes_bump_the_board_version_but_heartbeats_of_live_at_do_not(
     conn.close()
 
 
+QUEUED = reviews.ReviewRow(id=1, url=pullfacts.URL, head_sha=pullfacts.HEAD, round=1, model=None,
+                           verdict="queued", summary=None, findings=None, review_id=None,
+                           status_id=None, tokens=None, cost=None, attempts=0, pid=None,
+                           error=None, started_at=None, ended_at=None,
+                           created_at="2026-12-17T10:00:00.000Z")
+
+
 def pull_view(**changes: Any) -> views.PullView:
     facts = pullfacts.pull(**changes.pop("facts", {}))
     return views.PullView(facts, changes.get("review"), tuple(changes.get("unmet", ())),
@@ -266,6 +273,8 @@ def pull_view(**changes: Any) -> views.PullView:
     (pull_view(unmet=("no approval from a human",)), "you"),
     (pull_view(facts={"checks": (pullfacts.ci("PENDING"),)}), "ci"),
     (pull_view(unmet=("unresolved review threads: 1",)), "worker"),
+    (pull_view(unmet=("required check tests is FAILURE",), review=QUEUED), "worker"),
+    (pull_view(review=QUEUED), "anvil"),
     (pull_view(facts={"state": "MERGED"}), "done"),
 ])
 def test_whose_turn(view: views.PullView, turn: str) -> None:

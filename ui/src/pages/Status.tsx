@@ -1,0 +1,107 @@
+import type { Account, Board } from "../api";
+import { Icon, PageHeader, clock, relative } from "../components/common";
+
+const HIGH = 0.8;
+
+function Bar({ label, share }: { label: string; share: number | null }) {
+  const value = share ?? 0;
+  const percent = Math.round(value * 100);
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex justify-between text-label-l text-on-srf-v">
+        <span>{label}</span><span>{share === null ? "unknown" : `${percent}%`}</span>
+      </div>
+      <div className="progress" role="progressbar" aria-label={`${label} used`}
+        aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
+        data-level={value >= HIGH ? "high" : "ok"}>
+        <span style={{ width: `${percent}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function AccountCard({ account, now }: { account: Account; now: string }) {
+  return (
+    <article className="card flex flex-col gap-4 p-5">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="font-brand text-title-l text-on-srf">{account.name}</h3>
+        <span className={`chip ${account.verdict === "ok" ? "chip-working" : "chip-needs_you"}`}>
+          {account.verdict}
+        </span>
+      </div>
+      <Bar label="5 hours" share={account.five_hour} />
+      <Bar label="7 days" share={account.seven_day} />
+      <p className="text-body-m text-on-srf-v">
+        {account.seats} {account.seats === 1 ? "worker" : "workers"}
+        {account.resets_at ? ` · resets ${relative(account.resets_at, now).replace(" ago", "")}` : ""}
+      </p>
+    </article>
+  );
+}
+
+export function LimitsPage({ board }: { board: Board }) {
+  return (
+    <div>
+      <PageHeader eyebrow="Usage" title="Limits" />
+      {board.pool && (
+        <p className="mb-6 rounded-lg bg-srf-1 p-4 text-body-l text-on-srf">
+          <span className="font-bold">Pool: {board.pool.verdict}. </span>{board.pool.detail}
+        </p>
+      )}
+      {board.accounts.length ? (
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {board.accounts.map((a) => <AccountCard key={a.name} account={a} now={board.now} />)}
+        </div>
+      ) : (
+        <p className="text-body-l text-on-srf-v">
+          No account profiles yet. Add them with `anvil accounts add` and their 5-hour and 7-day
+          usage shows here.
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function HealthPage({ board }: { board: Board }) {
+  return (
+    <div className="flex flex-col gap-8">
+      <PageHeader eyebrow={board.anvild_started_at
+        ? `anvild up since ${clock(board.anvild_started_at)}` : "anvild"} title="Health" />
+      <section aria-label="Loops">
+        <h2 className="mb-3 font-brand text-title-l text-on-srf">Loops</h2>
+        <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {board.heartbeats.map((beat) => {
+            const bad = beat.stale || !beat.ok;
+            return (
+              <li key={beat.loop} className="card flex items-center gap-3 p-4">
+                <Icon name={bad ? "heart_broken" : "favorite"} filled
+                  className={bad ? "text-err" : "text-pri"} />
+                <div className="min-w-0 flex-1">
+                  <p className="font-brand text-title-m text-on-srf">{beat.loop}</p>
+                  <p className="truncate text-body-m text-on-srf-v">
+                    {beat.stale ? "stale: " : ""}{relative(beat.at, board.now)} · {beat.ticks} ticks
+                    {beat.error ? ` · ${beat.error}` : ""}
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+      <section aria-label="Recent events">
+        <h2 className="mb-3 font-brand text-title-l text-on-srf">Recent events</h2>
+        <ol className="flex flex-col gap-1">
+          {board.events_recent.map((event) => (
+            <li key={event.id} className="flex gap-3 rounded-sm px-3 py-2 text-body-m hover:bg-srf-1">
+              <span className="w-12 flex-none font-mono text-body-s text-on-srf-v">{clock(event.ts)}</span>
+              <span className={`w-28 flex-none truncate font-bold ${event.verdict === "wake" ? "text-ter" : "text-on-srf-v"}`}>
+                {event.kind}
+              </span>
+              <span className="min-w-0 flex-1 text-on-srf">{event.text}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+    </div>
+  );
+}

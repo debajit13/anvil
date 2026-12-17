@@ -47,7 +47,8 @@ def chip(seat: Seat, asking: frozenset[str]) -> str:
 def seat_card(seat: Seat, asking: frozenset[str]) -> dict[str, Any]:
     return {"uuid": seat.uuid, "label": seat.label, "ticket": seat.ticket, "repo": seat.repo,
             "branch": seat.branch, "state": seat.state, "chip": chip(seat, asking),
-            "live": seat.live_status, "pr_url": seat.pr_url, "model": seat.model,
+            "live": seat.live_status, "paused": bool(seat.paused), "pr_url": seat.pr_url,
+            "model": seat.model,
             "effort": seat.effort, "account": seat.account, "note": seat.note,
             "messages": seat.assistant_count, "started_at": seat.started_at,
             "completed_at": seat.completed_at}
@@ -99,8 +100,8 @@ def whose_turn(view: PullView) -> str:
     turns = (("done", view.facts.state != "OPEN"),
              ("you", _owner_turn(view)),
              ("ci", checks_summary(view.facts)["pending"] > 0),
-             ("anvil", review_busy),
-             ("worker", _worker_turn(view)))
+             ("worker", _worker_turn(view)),
+             ("anvil", review_busy))
     return next((name for name, due in turns if due), "anvil")
 
 
