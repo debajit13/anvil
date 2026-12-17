@@ -8,6 +8,7 @@ import time
 import traceback
 from collections.abc import Callable
 
+from anvil.core import config as configuration
 from anvil.core import jsonish, paths
 from anvil.core.jsonish import Obj
 from anvil.runtime import guard
@@ -47,13 +48,33 @@ def record(event: str, raw: str) -> Obj:
 
 
 def seat_branches(session_id: str) -> tuple[str | None, str | None]:
+    own, base, _ = seat_facts(session_id)
+    return own, base
+
+
+def seat_facts(session_id: str) -> tuple[str | None, str | None, str | None]:
     conn = sqlite3.connect(paths.db_path(), timeout=BUSY_TIMEOUT_S)
     try:
-        row = conn.execute("SELECT branch, base FROM seats WHERE uuid = ?",
+        row = conn.execute("SELECT branch, base, pr_url FROM seats WHERE uuid = ?",
                            (session_id,)).fetchone()
     finally:
         conn.close()
-    return (row[0], row[1]) if row else (None, None)
+    return (row[0], row[1], row[2]) if row else (None, None, None)
+
+
+def fleet_open_prs() -> tuple[int, int]:
+    conn = sqlite3.connect(paths.db_path(), timeout=BUSY_TIMEOUT_S)
+    try:
+        row = conn.execute("SELECT COUNT(DISTINCT pr_url) FROM seats WHERE pr_url IS NOT NULL "
+                           "AND state IN ('pr-open', 'in-review') "
+                           "AND live_status IS NOT 'gone'").fetchone()
+    finally:
+        conn.close()
+    try:
+        limit = configuration.load().config.wip.open_prs
+    except configuration.ConfigError:
+        limit = 0
+    return int(row[0] if row else 0), limit
 
 
 def current_branch_in(default_dir: str) -> Callable[[str | None], str | None]:
@@ -77,9 +98,10 @@ def guard_decision(payload: Obj) -> guard.Decision:
     command = jsonish.text(jsonish.obj(payload, "tool_input"), "command")
     if not guard.MIGHT_MATTER.search(command):
         return guard.ALLOW
-    own, base = seat_branches(jsonish.text(payload, "session_id"))
+    own, base, pr_url = seat_facts(jsonish.text(payload, "session_id"))
     facts = guard.Facts(own_branch=own, base=base,
-                        current_branch=current_branch_in(jsonish.text(payload, "cwd")))
+                        current_branch=current_branch_in(jsonish.text(payload, "cwd")),
+                        own_pr=pr_url, open_prs=fleet_open_prs)
     return guard.decide(command, facts)
 
 
