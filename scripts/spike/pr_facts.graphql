@@ -1,0 +1,21 @@
+query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      number state isDraft title body headRefName baseRefName
+      headRefOid author { login }
+      mergeable mergeStateStatus reviewDecision
+      labels(first: 20) { nodes { name } }
+      files(first: 100) { totalCount nodes { path additions deletions } }
+      reviews(last: 20) { nodes { id state author { login } commit { oid } submittedAt body } }
+      reviewThreads(first: 50) { nodes { id isResolved isOutdated path line
+        comments(first: 5) { nodes { id author { login } body } } } }
+      commits(last: 1) { nodes { commit { oid
+        status { state contexts { context state creator { login } createdAt } }
+        statusCheckRollup { state contexts(first: 50) { nodes {
+          __typename
+          ... on StatusContext { context state isRequired(pullRequestNumber: $number) creator { login } }
+          ... on CheckRun { name conclusion status isRequired(pullRequestNumber: $number) }
+        } } } } } }
+    }
+  }
+}
