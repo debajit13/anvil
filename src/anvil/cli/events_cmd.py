@@ -145,8 +145,9 @@ def _alive(pid: int) -> bool:
 def run_wait(args: argparse.Namespace) -> int:
     fleet = Fleet()
     pid = os.getpid()
+    coord = os.environ.get(COORD_ENV)
     try:
-        claimed = wait.claim(fleet.conn, args.role, pid, coord=os.environ.get(COORD_ENV),
+        claimed = wait.claim(fleet.conn, args.role, pid, coord=coord,
                              alive=_alive)
     except wait.WaitRefused as refused:
         fleet.close()
@@ -160,13 +161,14 @@ def run_wait(args: argparse.Namespace) -> int:
         if claimed.retired:
             coordinator.retire(fleet.conn, fleet.runtime, claimed.retired)
         if args.replay:
-            replayed = wait.replay(fleet.conn, args.role)
+            replayed = wait.replay(fleet.conn, args.role, coord=coord)
             if replayed:
                 print("REPLAY: acked by the previous coordinator in the last 2 minutes; "
                       "check they were handled")
                 print("\n".join(event.line() for event in replayed), flush=True)
                 return 0
-        batch = wait.wait(fleet.conn, args.role, SystemClock(), timeout=args.timeout)
+        batch = wait.wait(fleet.conn, args.role, SystemClock(), timeout=args.timeout,
+                          coord=coord)
         if batch is None:
             print("no events before the timeout", file=sys.stderr)
             return NOTHING_YET

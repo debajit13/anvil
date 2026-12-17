@@ -8,6 +8,8 @@ from dataclasses import dataclass
 SEGMENT_BREAK = re.compile(r"&&|\|\||[;\n|&]|\$\(|`|\)")
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 PREFIX_WORDS = frozenset({"sudo", "command", "env", "exec", "nohup", "time", "builtin"})
+SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
+MAX_SHELL_DEPTH = 3
 GIT_VALUE_OPTIONS = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace"})
 FORCE_FLAGS = frozenset({"-f", "--force", "--force-with-lease", "--force-if-includes"})
 EVERYTHING_FLAGS = frozenset({"--all", "--mirror", "--tags"})
@@ -41,17 +43,39 @@ class Decision:
 ALLOW = Decision(True)
 
 
-def segments(command: str) -> list[list[str]]:
+def _words(piece: str) -> list[str]:
+    try:
+        words = shlex.split(piece, comments=True)
+    except ValueError:
+        words = [word.strip("'\"") for word in piece.split()]
+    while words and (ASSIGNMENT.match(words[0]) or words[0] in PREFIX_WORDS):
+        words = words[1:]
+    return [word for word in words if word]
+
+
+def _inner_script(words: list[str]) -> str | None:
+    program = words[0].rsplit("/", 1)[-1]
+    if program == "eval":
+        return " ".join(words[1:])
+    if program not in SHELLS:
+        return None
+    for index, word in enumerate(words[1:], start=1):
+        if word.startswith("-") and not word.startswith("--") and "c" in word[1:]:
+            return " ".join(words[index + 1:])
+    return None
+
+
+def segments(command: str, depth: int = 0) -> list[list[str]]:
     found: list[list[str]] = []
     for piece in SEGMENT_BREAK.split(command):
-        try:
-            words = shlex.split(piece, comments=True)
-        except ValueError:
-            words = piece.split()
-        while words and (ASSIGNMENT.match(words[0]) or words[0] in PREFIX_WORDS):
-            words = words[1:]
-        if words:
+        words = _words(piece)
+        if not words:
+            continue
+        script = _inner_script(words) if depth < MAX_SHELL_DEPTH else None
+        if script is None:
             found.append(words)
+        else:
+            found.extend(segments(script, depth + 1))
     return found
 
 

@@ -116,10 +116,11 @@ def collect(conn: sqlite3.Connection, role: str, *, now: datetime | None = None,
     return Batch(batch_id, role, _events_of(conn, batch_id))
 
 
-def mark_printed(conn: sqlite3.Connection, batch: Batch, *, now: datetime | None = None) -> None:
+def mark_printed(conn: sqlite3.Connection, batch: Batch, *, now: datetime | None = None,
+                 coord: str | None = None) -> None:
     with db.transaction(conn):
-        conn.execute("UPDATE batches SET printed_at = ? WHERE id = ?",
-                     (clock.stamp(now), batch.id))
+        conn.execute("UPDATE batches SET printed_at = ?, printed_to = ? WHERE id = ?",
+                     (clock.stamp(now), coord, batch.id))
 
 
 def next_batch(conn: sqlite3.Connection, role: str, *, now: datetime | None = None,
@@ -128,13 +129,13 @@ def next_batch(conn: sqlite3.Connection, role: str, *, now: datetime | None = No
 
 
 def wait(conn: sqlite3.Connection, role: str, waiter_clock: Clock, *, poll: float = POLL,
-         timeout: float | None = None,
-         raw_after: timedelta = RAW_DIGEST_AFTER) -> Batch | None:
+         timeout: float | None = None, raw_after: timedelta = RAW_DIGEST_AFTER,
+         coord: str | None = None) -> Batch | None:
     deadline = None if timeout is None else waiter_clock.monotonic() + timeout
     while True:
         batch = next_batch(conn, role, now=waiter_clock.now(), raw_after=raw_after)
         if batch is not None:
-            mark_printed(conn, batch, now=waiter_clock.now())
+            mark_printed(conn, batch, now=waiter_clock.now(), coord=coord)
             return batch
         if deadline is not None and waiter_clock.monotonic() >= deadline:
             return None
@@ -155,8 +156,9 @@ def ack(conn: sqlite3.Connection, batch_id: str, *, now: datetime | None = None)
 
 
 def replay(conn: sqlite3.Connection, role: str, *, now: datetime | None = None,
-           window: timedelta = REPLAY_WINDOW) -> list[Event]:
+           window: timedelta = REPLAY_WINDOW, coord: str | None = None) -> list[Event]:
     floor = clock.stamp((now or clock.utc_now()) - window)
     rows = conn.execute("SELECT id FROM batches WHERE role = ? AND printed_at >= ? "
-                        "AND acked_at IS NOT NULL ORDER BY printed_at", (role, floor))
+                        "AND acked_at IS NOT NULL AND (? IS NULL OR printed_to IS NOT ?) "
+                        "ORDER BY printed_at", (role, floor, coord, coord))
     return [event for row in rows for event in _events_of(conn, str(row["id"]))]

@@ -144,6 +144,22 @@ def test_replay_returns_lines_printed_and_acked_in_the_last_two_minutes(
     assert [e.key for e in wait.replay(conn, "coordinator", now=at(560))] == ["new"]
 
 
+def test_replay_leaves_out_what_this_coordinator_was_printed_itself(
+        conn: sqlite3.Connection) -> None:
+    store.add(conn, "anvild", "seat.turn", "theirs", "for the old one", now=at(500))
+    theirs = wait.next_batch(conn, "coordinator", now=at(500))
+    assert theirs is not None
+    wait.mark_printed(conn, theirs, now=at(500), coord="old-coord")
+    wait.ack(conn, theirs.id, now=at(501))
+    store.add(conn, "anvild", "seat.turn", "mine", "already handled", now=at(510))
+    mine = wait.next_batch(conn, "coordinator", now=at(510))
+    assert mine is not None
+    wait.mark_printed(conn, mine, now=at(510), coord="new-coord")
+    wait.ack(conn, mine.id, now=at(511))
+    replayed = wait.replay(conn, "coordinator", now=at(560), coord="new-coord")
+    assert [e.key for e in replayed] == ["theirs"]
+
+
 def add_coordinator(conn: sqlite3.Connection, uuid: str) -> None:
     conn.execute("INSERT INTO coordinators (uuid, tmux_session, started_at) VALUES (?, ?, ?)",
                  (uuid, "anvil-coord", "2026-12-17T09:00:00.000Z"))

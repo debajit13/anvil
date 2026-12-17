@@ -10,6 +10,7 @@ from anvil.briefs.document import parse
 from anvil.cli.common import help_handler
 from anvil.cli.fleetctx import fail
 from anvil.core import config as configuration
+from anvil.core import io
 from anvil.fleet import git
 from anvil.github.gh import Gh
 
@@ -46,7 +47,7 @@ def run_new(args: argparse.Namespace) -> int:
     if args.out is None:
         print(made.text, end="")
         return 0
-    args.out.write_text(made.text)
+    io.atomic_write(args.out, made.text)
     print(f"wrote {args.out} ({made.profile} brief for {ref.key}: {made.issue.title})")
     return 0
 

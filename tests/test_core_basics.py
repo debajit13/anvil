@@ -109,3 +109,9 @@ def test_config_file_honours_override_then_xdg(monkeypatch: pytest.MonkeyPatch,
     assert paths.config_file() == tmp_path / "xdg" / "anvil" / "config.toml"
     monkeypatch.setenv(paths.CONFIG_ENV, str(tmp_path / "c.toml"))
     assert paths.config_file() == tmp_path / "c.toml"
+
+
+def test_atomic_write_makes_the_folders_it_needs(tmp_path: Path) -> None:
+    target = tmp_path / "briefs" / "SBX-3.md"
+    io.atomic_write(target, "brief")
+    assert target.read_text() == "brief"

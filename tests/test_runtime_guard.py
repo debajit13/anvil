@@ -28,6 +28,12 @@ def facts(current: str | None = OWN, base: str | None = "main") -> Facts:
     "git -C /w push --force-with-lease origin other",
     "true; git push origin main",
     "echo $(git push origin main)",
+    'bash -c "gh pr merge 4 --squash"',
+    "sh -c 'git push origin HEAD:main'",
+    'zsh -lc "cd /w && git push --force origin main"',
+    'bash -c "git push origin main; echo done"',
+    'eval "gh pr merge 4"',
+    "/bin/sh -c 'gh pr merge 4'",
     "gh api -X POST repos/o/r/statuses/abc -f state=success -f context=anvil/claude-review",
     "gh api repos/o/r/statuses/abc -f state=success",
     "gh api --method PUT repos/o/r/pulls/1/reviews/2/dismissals -f message=x",
@@ -52,6 +58,8 @@ def test_refused(command: str) -> None:
     "echo 'gh pr merge is not allowed'",
     "grep -r 'git push origin main' docs/",
     "python -m pytest tests/",
+    'bash -c "git push -u origin SBX-1-add-multiply"',
+    "sh -c 'echo gh pr merge is refused'",
 ])
 def test_allowed(command: str) -> None:
     assert decide(command, facts()).allow
