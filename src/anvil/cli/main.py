@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from importlib.metadata import PackageNotFoundError, version
 
 from anvil.cli import (
+    ask_cmd,
     brief_cmd,
     config_cmd,
     coord_cmd,
@@ -15,13 +16,14 @@ from anvil.cli import (
     fleet_cmd,
     lifecycle_cmd,
     pr_cmd,
+    web_cmd,
 )
 from anvil.cli.common import USAGE_ERROR, Handler
 from anvil.core.config import ConfigError
 from anvil.core.db import MigrationError
 
-GROUPS = (fleet_cmd, lifecycle_cmd, brief_cmd, events_cmd, pr_cmd, coord_cmd, daemon_cmd,
-          config_cmd, db_cmd)
+GROUPS = (fleet_cmd, lifecycle_cmd, brief_cmd, events_cmd, pr_cmd, ask_cmd, web_cmd,
+          coord_cmd, daemon_cmd, config_cmd, db_cmd)
 
 
 def anvil_version() -> str:

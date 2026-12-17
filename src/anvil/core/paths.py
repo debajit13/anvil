@@ -79,3 +79,11 @@ def coordinator_settings() -> Path:
 
 def assets_root() -> Path:
     return Path(__file__).resolve().parents[3]
+
+
+def web_dir() -> Path:
+    return anvil_home() / "web"
+
+
+def ui_dist() -> Path:
+    return assets_root() / "ui" / "dist"
