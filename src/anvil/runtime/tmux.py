@@ -15,6 +15,8 @@ class TmuxLike(Protocol):
 
     def kill_session(self, name: str) -> bool: ...
 
+    def rename_session(self, old: str, new: str) -> bool: ...
+
     def capture(self, name: str, *, styles: bool = True) -> str | None: ...
 
     def send_keys(self, name: str, *keys: str) -> bool: ...
@@ -45,6 +47,9 @@ class Tmux:
 
     def kill_session(self, name: str) -> bool:
         return self._run("kill-session", "-t", f"={name}").ok
+
+    def rename_session(self, old: str, new: str) -> bool:
+        return self._run("rename-session", "-t", f"={old}", new).ok
 
     def capture(self, name: str, *, styles: bool = True) -> str | None:
         flags = ["-e"] if styles else []

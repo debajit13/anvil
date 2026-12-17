@@ -197,10 +197,11 @@ def _as_mapping(seat: Seat) -> dict[str, Any]:
     return {name: getattr(seat, name) for name in COLUMNS}
 
 
-def refresh(conn: sqlite3.Connection, runtime: LiveSource, seat: Seat) -> Seat:
+def refresh(conn: sqlite3.Connection, runtime: LiveSource, seat: Seat, *,
+            verdict: Verdict | None = None) -> Seat:
     if seat.is_gone:
         return seat
-    verdict = runtime.status(seat.uuid)
+    verdict = verdict or runtime.status(seat.uuid)
     changes: dict[str, Any] = {"live_status": verdict.status, "live_source": verdict.source}
     if verdict.status != GONE:
         changes["assistant_count"] = runtime.assistant_count(seat.uuid)

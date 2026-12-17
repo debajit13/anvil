@@ -42,34 +42,51 @@ class TmuxClaudeRuntime:
         started = self.tmux.new_session(spec.uuid, launch_line(spec), self.width, self.height)
         if not started.ok:
             raise BootError(spec.uuid, f"tmux refused the session: {started.describe()}")
-        self._wait_for_box(spec)
+        self.wait_for_box(spec.uuid, spec.launch_dir, spec.boot_timeout or self.boot_timeout)
         return Session(spec.uuid, self.attach_command(spec.uuid, read_only=False))
 
-    def _wait_for_box(self, spec: LaunchSpec) -> None:
-        timeout = spec.boot_timeout or self.boot_timeout
+    def start_named(self, name: str, line: str, trusted_dir: Path,
+                    timeout: float | None = None) -> Session:
+        trusted_dir.mkdir(parents=True, exist_ok=True)
+        started = self.tmux.new_session(name, line, self.width, self.height)
+        if not started.ok:
+            raise BootError(name, f"tmux refused the session: {started.describe()}")
+        self.wait_for_box(name, trusted_dir, timeout or self.boot_timeout)
+        return Session(name, self.attach_command(name, read_only=False))
+
+    def wait_for_box(self, name: str, trusted_dir: Path, timeout: float) -> None:
         deadline = self.clock.monotonic() + timeout
         answered_trust = False
         tail = ""
         while self.clock.monotonic() < deadline:
-            raw = self.tmux.capture(spec.uuid)
+            raw = self.tmux.capture(name)
             if raw is None:
-                raise BootError(spec.uuid, "the session exited while booting", tail)
+                raise BootError(name, "the session exited while booting", tail)
             view = pane.parse(raw)
             tail = "\n".join(view.lines[-12:])
             if view.box_drawn:
                 return
             if view.dialog == "trust":
-                if answered_trust or not _names_dir(view.dialog_text, spec.launch_dir):
-                    raise BootError(spec.uuid, "a trust dialog for an unexpected folder", tail)
-                self.tmux.send_keys(spec.uuid, "Down")
+                if answered_trust or not _names_dir(view.dialog_text, trusted_dir):
+                    raise BootError(name, "a trust dialog for an unexpected folder", tail)
+                self.tmux.send_keys(name, "Down")
                 self.clock.sleep(TRUST_KEY_GAP)
-                self.tmux.send_keys(spec.uuid, "Enter")
+                self.tmux.send_keys(name, "Enter")
                 answered_trust = True
             elif view.dialog is not None:
-                raise BootError(spec.uuid, f"an unexpected {view.dialog} dialog at boot", tail)
+                raise BootError(name, f"an unexpected {view.dialog} dialog at boot", tail)
             self.clock.sleep(BOOT_POLL)
-        self.tmux.kill_session(spec.uuid)
-        raise BootError(spec.uuid, f"no prompt within {timeout:.0f}s", tail)
+        self.tmux.kill_session(name)
+        raise BootError(name, f"no prompt within {timeout:.0f}s", tail)
+
+    def rename(self, old: str, new: str) -> bool:
+        return self.tmux.rename_session(old, new)
+
+    def has_session(self, name: str) -> bool:
+        return self.tmux.has_session(name)
+
+    def kill(self, name: str) -> bool:
+        return self.tmux.kill_session(name)
 
     def events(self, uuid: str) -> list[hooks.HookEvent]:
         return hooks.events_for(self.conn, uuid, limit=RECENT_EVENTS)
@@ -122,6 +139,15 @@ class TmuxClaudeRuntime:
         if message is not None and transcript.has_sentinel(message):
             return True
         return self._reader(uuid).summary().declared_done
+
+    def api_stop(self, uuid: str) -> transcript.ApiStop | None:
+        return self._reader(uuid).summary().api_stop
+
+    def transcript_moved_at(self, uuid: str) -> float | None:
+        return self._reader(uuid).moved_at()
+
+    def has_draft(self, uuid: str) -> bool:
+        return self.status(uuid).has_draft
 
     def stop(self, uuid: str) -> None:
         self.tmux.kill_session(uuid)

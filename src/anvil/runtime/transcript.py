@@ -3,11 +3,20 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
 from anvil.core import jsonish
 from anvil.core.jsonish import Obj
 
 SENTINEL = "TASK_COMPLETE"
+ERROR_TEXT = 300
+
+
+@dataclass(frozen=True)
+class ApiStop:
+    kind: Literal["error", "limit"]
+    record: str
+    text: str
 
 
 @dataclass(frozen=True)
@@ -17,6 +26,7 @@ class Summary:
     last_message_text: str = ""
     human_prompts: tuple[str, ...] = ()
     output_tokens: int = 0
+    api_stop: ApiStop | None = None
 
     @property
     def assistant_count(self) -> int:
@@ -46,9 +56,11 @@ class _Tally:
     prompts: list[str] = field(default_factory=list[str])
     last_text: str = ""
     output_tokens: int = 0
+    api_stop: ApiStop | None = None
 
     def assistant(self, record: Obj) -> None:
         message = jsonish.obj(record, "message")
+        self.api_stop = api_stop_of(record)
         message_id = (jsonish.text(message, "id") or jsonish.text(record, "uuid")
                       or str(len(self.ids)))
         if message_id not in self.texts:
@@ -71,7 +83,20 @@ class _Tally:
     def summary(self) -> Summary:
         last_message = "\n".join(self.texts[self.ids[-1]]) if self.ids else ""
         return Summary(tuple(self.ids), self.last_text, last_message, tuple(self.prompts),
-                       self.output_tokens)
+                       self.output_tokens, self.api_stop)
+
+
+def api_stop_of(record: Obj) -> ApiStop | None:
+    if record.get("isApiErrorMessage") is not True:
+        return None
+    limits = jsonish.obj(record, "quotaLimits")
+    kind: Literal["error", "limit"] = (
+        "limit" if jsonish.text(limits, "status") == "rejected" else "error")
+    blocks = map(jsonish.as_obj, jsonish.items(jsonish.obj(record, "message"), "content"))
+    said = " ".join(jsonish.text(block, "text") for block in blocks).strip()
+    marker = jsonish.text(record, "uuid") or jsonish.text(record, "timestamp")
+    return ApiStop(kind, marker, said[:ERROR_TEXT] or ("usage limit" if kind == "limit"
+                                                        else "API error"))
 
 
 def summarize(lines: list[str]) -> Summary:
@@ -107,3 +132,9 @@ class TranscriptReader:
 
     def exists(self) -> bool:
         return self.path.exists()
+
+    def moved_at(self) -> float | None:
+        try:
+            return self.path.stat().st_mtime
+        except OSError:
+            return None

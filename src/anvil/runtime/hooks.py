@@ -61,6 +61,20 @@ def settings_document(python: str | None = None) -> dict[str, Any]:
     }
 
 
+def coordinator_settings_document(python: str | None = None, *,
+                                  remote_control: bool = True) -> dict[str, Any]:
+    interpreter = python or sys.executable
+    return {"statusLine": {"type": "command",
+                           "command": module_command(interpreter, STATUSLINE_MODULE)},
+            "remoteControlAtStartup": remote_control}
+
+
+def write_coordinator_settings(target: Path, *, remote_control: bool) -> Path:
+    document = coordinator_settings_document(remote_control=remote_control)
+    io.atomic_write(target, json.dumps(document, indent=2) + "\n")
+    return target
+
+
 def write_settings(target: Path | None = None, python: str | None = None) -> Path:
     destination = target or paths.hooks_settings()
     io.atomic_write(destination, json.dumps(settings_document(python), indent=2) + "\n")

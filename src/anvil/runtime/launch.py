@@ -58,3 +58,10 @@ def claude_argv(spec: LaunchSpec) -> list[str]:
 def launch_line(spec: LaunchSpec) -> str:
     command = ["env", *unset_flags(spec), *environment(spec), *claude_argv(spec)]
     return f"cd {shlex.quote(str(spec.launch_dir))} && exec {shlex.join(command)}"
+
+
+def coordinator_line(workdir: Path, script: Path, assignments: dict[str, str]) -> str:
+    unset = [part for name in UNSET_ALWAYS for part in ("-u", name)]
+    pairs = [f"{key}={value}" for key, value in assignments.items()]
+    command = ["env", *unset, *pairs, "/bin/sh", str(script)]
+    return f"cd {shlex.quote(str(workdir))} && exec {shlex.join(command)}"

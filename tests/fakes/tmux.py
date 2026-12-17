@@ -51,6 +51,14 @@ class FakeTmux:
         self.calls.append(("kill_session", (name,)))
         return self.panes.pop(name, None) is not None
 
+    def rename_session(self, old: str, new: str) -> bool:
+        self.calls.append(("rename_session", (old, new)))
+        if old not in self.panes or new in self.panes:
+            return False
+        self.panes[new] = self.panes.pop(old)
+        self.commands[new] = self.commands.pop(old, "")
+        return True
+
     def capture(self, name: str, *, styles: bool = True) -> str | None:
         found = self.panes.get(name)
         return found.render() if found else None

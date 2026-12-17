@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from anvil.core import db, paths
+from anvil.fleet import seats
 from anvil.runtime import hook, hooks, records, statusline, transcript
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -152,4 +153,80 @@ def test_the_hook_process_starts_within_budget(home: Path) -> None:
         subprocess.run([sys.executable, "-I", "-m", hook.__name__, "Stop"], input=payload,
                        env=env, check=True, capture_output=True)
         timings.append((time.perf_counter() - started) * 1000)
+    assert statistics.median(timings) < 50
+
+
+def _assistant(text: str, **extra: object) -> str:
+    record = {"type": "assistant", "uuid": f"r-{text[:4]}",
+              "message": {"id": f"m-{text[:4]}", "content": [{"type": "text", "text": text}]},
+              **extra}
+    return json.dumps(record)
+
+
+def test_the_newest_turn_on_an_api_error_is_a_stop() -> None:
+    lines = [_assistant("working on it"),
+             _assistant("API Error: 529 Overloaded", isApiErrorMessage=True)]
+    stop = transcript.summarize(lines).api_stop
+    assert stop is not None
+    assert (stop.kind, stop.record, stop.text) == ("error", "r-API ", "API Error: 529 Overloaded")
+
+
+def test_a_usage_limit_refusal_is_a_limit_stop() -> None:
+    lines = [_assistant("limit reached", isApiErrorMessage=True,
+                        quotaLimits={"status": "rejected", "resetsAt": 1})]
+    stop = transcript.summarize(lines).api_stop
+    assert stop is not None
+    assert stop.kind == "limit"
+
+
+def test_a_later_good_turn_ends_the_stop() -> None:
+    lines = [_assistant("API Error", isApiErrorMessage=True), _assistant("back again")]
+    assert transcript.summarize(lines).api_stop is None
+
+
+def _pre_tool(command: str, session: str = "s-guard") -> str:
+    return json.dumps({"session_id": session, "hook_event_name": "PreToolUse",
+                       "tool_name": "Bash", "tool_input": {"command": command}, "cwd": "/"})
+
+
+def test_the_hook_refuses_a_merge_with_the_deny_document(
+        home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr(sys, "stdin", stdio.StringIO(_pre_tool("gh pr merge 5 --squash")))
+    assert hook.main(["PreToolUse"]) == 0
+    answer = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert answer["permissionDecision"] == "deny"
+    assert answer["permissionDecisionReason"].startswith("Anvil: Workers never merge")
+    assert [e.event for e in hooks.events_for(db.open_db(), "s-guard")] == ["PreToolUse"]
+
+
+def test_the_hook_uses_the_seat_branch_for_force_pushes(
+        home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    seats.create(db.open_db(), uuid="s-guard", label="w1", workdir="/", model="m", effort="",
+                 brief_path="/b", brief_sha="s", placement={"branch": "SBX-1-x", "base": "dev"})
+    monkeypatch.setattr(sys, "stdin",
+                        stdio.StringIO(_pre_tool("git push --force origin SBX-1-x")))
+    hook.main(["PreToolUse"])
+    assert capsys.readouterr().out == ""
+    monkeypatch.setattr(sys, "stdin", stdio.StringIO(_pre_tool("git push origin dev")))
+    hook.main(["PreToolUse"])
+    assert "default branch `dev`" in capsys.readouterr().out
+
+
+def test_the_hook_stays_quiet_for_ordinary_commands(
+        home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr(sys, "stdin", stdio.StringIO(_pre_tool("python -m pytest -q")))
+    assert hook.main(["PreToolUse"]) == 0
+    assert capsys.readouterr().out == ""
+
+
+def test_a_refusing_hook_process_stays_within_budget(home: Path) -> None:
+    payload = _pre_tool("gh pr merge 5").encode()
+    child_vars = {**os.environ, paths.HOME_ENV: str(home)}
+    timings: list[float] = []
+    for _ in range(7):
+        started = time.perf_counter()
+        done = subprocess.run([sys.executable, "-I", "-m", hook.__name__, "PreToolUse"],
+                              input=payload, env=child_vars, check=True, capture_output=True)
+        timings.append((time.perf_counter() - started) * 1000)
+        assert b'"deny"' in done.stdout
     assert statistics.median(timings) < 50

@@ -1,17 +1,133 @@
 from __future__ import annotations
 
 import argparse
+import os
+import signal
+import sqlite3
 import sys
 from collections.abc import Sequence
+from dataclasses import dataclass
+from types import FrameType
+
+from anvil.core import config as configuration
+from anvil.core import db, io, log, paths
+from anvil.core.clock import SystemClock
+from anvil.core.config import Config
+from anvil.daemon import sessions, waits
+from anvil.daemon.supervisor import Loop, Supervisor
+from anvil.events.producers import board, comments, questions, seatcheck
+from anvil.github.gh import Gh, GhRunner
+from anvil.runtime import claude_tmux
+from anvil.runtime.claude_tmux import TmuxClaudeRuntime
+
+ALREADY_RUNNING = 3
+LOCK_NAME = "anvild.lock"
+PID_NAME = "anvild.pid"
+
+SESSIONS_EVERY = 5.0
+QUESTIONS_EVERY = 5.0
+BOARD_EVERY = 30.0
+SEATCHECK_EVERY = 60.0
+WAITS_EVERY = 60.0
+COMMENTS_EVERY = 120.0
+
+
+@dataclass(frozen=True)
+class Parts:
+    conn: sqlite3.Connection
+    config: Config
+    runtime: TmuxClaudeRuntime
+    gh: GhRunner
+
+
+def build_loops(parts: Parts) -> list[Loop]:
+    conn, runtime = parts.conn, parts.runtime
+    prefixes = parts.config.issues.prefixes
+    loops = [
+        Loop("sessions", SESSIONS_EVERY, lambda: sessions.tick(conn, runtime)),
+        Loop("questions", QUESTIONS_EVERY, lambda: questions.collect(conn)),
+        Loop("board", BOARD_EVERY, lambda: (board.flips(conn), board.ledger(conn))),
+        Loop("seatcheck", SEATCHECK_EVERY,
+             lambda: (seatcheck.broken(conn, runtime), seatcheck.unsent(conn, runtime))),
+        Loop("waits", WAITS_EVERY, lambda: waits.check(conn, runtime, parts.gh)),
+    ]
+    if prefixes:
+        loops.append(Loop("comments", COMMENTS_EVERY,
+                          lambda: comments.collect(conn, parts.gh, prefixes)))
+    return loops
+
+
+def _parts() -> Parts:
+    config = configuration.load().config
+    conn = db.open_db()
+    db.migrate(conn)
+    runtime = claude_tmux.build(config.runtime, conn, SystemClock())
+    return Parts(conn, config, runtime, Gh())
+
+
+def run(*, once: bool = False) -> int:
+    try:
+        with io.file_lock(paths.locks_dir() / LOCK_NAME, blocking=False):
+            pid_file = paths.locks_dir() / PID_NAME
+            io.atomic_write(pid_file, f"{os.getpid()}\n")
+            try:
+                return _supervise(once=once)
+            finally:
+                pid_file.unlink(missing_ok=True)
+    except io.LockBusyError:
+        print(f"anvild: already running (pid {running_pid() or '?'})", file=sys.stderr)
+        return ALREADY_RUNNING
+
+
+def _supervise(*, once: bool) -> int:
+    parts = _parts()
+    supervisor = Supervisor(conn=parts.conn, loops=build_loops(parts), clock=SystemClock(),
+                            log=log.get_logger("anvild"))
+
+    def stop(_signum: int, _frame: FrameType | None) -> None:
+        supervisor.stopping.set()
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    try:
+        if once:
+            supervisor.step()
+        else:
+            supervisor.run_forever()
+    finally:
+        parts.conn.close()
+    return 0
+
+
+def running_pid() -> int | None:
+    try:
+        text = (paths.locks_dir() / PID_NAME).read_text().strip()
+    except OSError:
+        return None
+    if not text.isdigit():
+        return None
+    pid = int(text)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return None
+    except PermissionError:
+        return pid
+    return pid
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="anvild",
-                                     description="Anvil's supervisor daemon (loops arrive in "
-                                                 "Phase 3).")
-    parser.parse_args(argv)
-    print("anvild: no loops yet; the supervisor is built in Phase 3", file=sys.stderr)
-    return 2
+                                     description="Anvil's supervisor: runs the loops that watch "
+                                                 "workers and turn what they do into events.")
+    commands = parser.add_subparsers(dest="command", metavar="<command>")
+    commands.add_parser("run", help="run the loops until stopped (what the service runs)")
+    commands.add_parser("once", help="run every loop once and exit")
+    args = parser.parse_args(argv)
+    if args.command is None:
+        parser.print_help()
+        return 2
+    return run(once=args.command == "once")
 
 
 if __name__ == "__main__":
