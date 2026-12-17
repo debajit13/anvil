@@ -61,7 +61,8 @@ def launch_line(spec: LaunchSpec) -> str:
 
 
 def coordinator_line(workdir: Path, script: Path, assignments: dict[str, str]) -> str:
-    unset = [part for name in UNSET_ALWAYS for part in ("-u", name)]
+    names = [*UNSET_ALWAYS, *([] if CONFIG_DIR_ENV in assignments else [CONFIG_DIR_ENV])]
+    unset = [part for name in names for part in ("-u", name)]
     pairs = [f"{key}={value}" for key, value in assignments.items()]
     command = ["env", *unset, *pairs, "/bin/sh", str(script)]
     return f"cd {shlex.quote(str(workdir))} && exec {shlex.join(command)}"

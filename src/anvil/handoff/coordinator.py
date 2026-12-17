@@ -10,11 +10,12 @@ from typing import Protocol
 
 from anvil.core import clock, db, io, paths
 from anvil.core.config import Config
+from anvil.fleet import accounts
 from anvil.fleet.spawn import worker_env
 from anvil.handoff import state
 from anvil.runtime import hooks
 from anvil.runtime.base import Session
-from anvil.runtime.launch import coordinator_line
+from anvil.runtime.launch import CONFIG_DIR_ENV, coordinator_line
 
 SESSION = "anvil-coord"
 COORD_ENV = "ANVIL_COORD"
@@ -112,7 +113,21 @@ def render_prompt(assets: Assets, config: Config) -> str:
         handoff_dir=str(paths.handoff_dir()))
 
 
-def assignments(config: Config, uuid: str, prompt_path: Path) -> dict[str, str]:
+def choose_account(conn: sqlite3.Connection, config: Config) -> accounts.Profile:
+    settings = config.accounts
+    try:
+        if settings.coordinator:
+            return accounts.profile_named(settings, settings.coordinator)
+    except accounts.AccountError as unknown:
+        raise CoordinatorError(f"[accounts] coordinator: {unknown}") from unknown
+    picked = accounts.pick(accounts.standings(conn, settings), "coordinator", settings)
+    if picked.profile is None:
+        raise CoordinatorError(picked.why)
+    return picked.profile
+
+
+def assignments(config: Config, uuid: str, prompt_path: Path,
+                profile: accounts.Profile | None = None) -> dict[str, str]:
     chosen = config.coordinator
     values = {**worker_env(paths.anvil_home()), COORD_ENV: uuid,
               "ANVIL_COORD_PROMPT": str(prompt_path),
@@ -125,6 +140,8 @@ def assignments(config: Config, uuid: str, prompt_path: Path) -> dict[str, str]:
     passed = os.environ.get(paths.CONFIG_ENV)
     if passed:
         values[paths.CONFIG_ENV] = passed
+    if profile is not None and profile.config_dir:
+        values[CONFIG_DIR_ENV] = profile.config_dir
     return values
 
 
@@ -142,13 +159,15 @@ def start(conn: sqlite3.Connection, sessions: Sessions, config: Config,
     link_skill(assets, workdir)
     hooks.write_coordinator_settings(paths.coordinator_settings(),
                                      remote_control=config.coordinator.remote_control)
+    profile = choose_account(conn, config)
     uuid = str(uuidlib.uuid4())
     prompt_path = workdir / "prompts" / f"{uuid}.md"
     io.atomic_write(prompt_path, render_prompt(assets, config))
     with db.transaction(conn):
-        conn.execute("INSERT INTO coordinators (uuid, tmux_session, started_at) "
-                     "VALUES (?, ?, ?)", (uuid, SESSION, clock.stamp()))
-    line = coordinator_line(workdir, assets.script, assignments(config, uuid, prompt_path))
+        conn.execute("INSERT INTO coordinators (uuid, tmux_session, started_at, account) "
+                     "VALUES (?, ?, ?, ?)", (uuid, SESSION, clock.stamp(), profile.name))
+    line = coordinator_line(workdir, assets.script,
+                            assignments(config, uuid, prompt_path, profile))
     try:
         sessions.start_named(SESSION, line, workdir, float(config.runtime.boot_timeout))
     except Exception:

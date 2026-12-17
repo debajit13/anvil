@@ -54,6 +54,9 @@ def _spawn_parser(commands: Any) -> None:
                        help="reading work: an artifacts directory instead of a checkout")
     place.add_argument("--cwd", type=Path, help="work in this directory (default: here)")
     parser.add_argument("--model", help="the model (default: by role from config [models])")
+    parser.add_argument("--account", metavar="PROFILE",
+                        help="the account profile (default: picked from usage; naming one "
+                             "also passes a lean or stopped usage pool)")
     parser.add_argument("--pr-authorized", action="store_true",
                         help="let the worker open one pull request")
     parser.add_argument("--allow-unlinted", metavar="WHY",
@@ -144,7 +147,7 @@ def spawn_request(args: argparse.Namespace) -> spawn.Request:
         ticket=args.ticket, repo=args.repo, cwd=args.cwd, model=args.model,
         new_worktree=args.new_worktree, no_worktree=args.no_worktree,
         allow_unlinted=args.allow_unlinted, force=args.force, resume_job=args.resume,
-        fork=args.fork, pr_authorized=args.pr_authorized)
+        fork=args.fork, pr_authorized=args.pr_authorized, account=args.account)
 
 
 def run_spawn(args: argparse.Namespace) -> int:
@@ -158,6 +161,8 @@ def run_spawn(args: argparse.Namespace) -> int:
     seat = made.seat
     print(f"spawned {seat.label} ({seat.uuid})")
     print(f"  model    {seat.model} {seat.effort or ''}".rstrip() + f"  ({made.model_why})")
+    if made.account_why:
+        print(f"  account  {made.account_why}")
     print(f"  workdir  {seat.workdir}")
     if seat.branch:
         print(f"  branch   {seat.branch}")
