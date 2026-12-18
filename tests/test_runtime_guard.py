@@ -47,6 +47,10 @@ def facts(current: str | None = OWN, base: str | None = "main") -> Facts:
     "gh api --method PUT repos/o/r/pulls/1/reviews/2/dismissals -f message=x",
     "git push --force origin other-branch 2>&1",
     "git push origin main > /dev/null",
+    "anvil heavy run -- gh pr merge 5",
+    "anvil heavy run --wait 60 -- git push origin main",
+    "anvil heavy run --timeout 600 gh pr merge 5",
+    "anvil heavy run -- anvil merge https://github.com/o/r/pull/4",
 ])
 def test_refused(command: str) -> None:
     decision = decide(command, facts())
@@ -121,3 +125,13 @@ def test_the_fleet_pr_limit_refuses_a_new_pr() -> None:
     room = Facts(own_branch=OWN, base="main", current_branch=lambda _d: OWN,
                  open_prs=lambda: (7, 8))
     assert decide("gh pr create --fill", room).allow
+
+
+@pytest.mark.parametrize("command", [
+    "anvil heavy run -- python3 -m pytest -q",
+    "anvil heavy run --wait 60 -- make test",
+    "anvil heavy run -- git push origin SBX-1-add-multiply",
+    "anvil heavy status",
+])
+def test_heavy_runs_of_ordinary_commands_pass(command: str) -> None:
+    assert decide(command, facts()).allow
