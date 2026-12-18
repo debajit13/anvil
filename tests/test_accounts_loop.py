@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
@@ -8,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from anvil.asks import store as asks
-from anvil.core import clock, db
+from anvil.core import clock, db, paths
 from anvil.core.config import AccountsConfig, Config, WorkersConfig
 from anvil.daemon import accounts as loop
 from anvil.fleet import accounts, seats
@@ -127,6 +128,59 @@ def test_a_probe_showing_the_login_screen_marks_the_profile_logged_out(
     assert "account.logged_out" in kinds(conn)
     picked = accounts.pick(accounts.standings(conn, one, NOW), "worker", one)
     assert picked.profile is None
+
+
+def test_one_slow_probe_is_tried_again_before_the_profile_is_called_unreadable(
+        conn: sqlite3.Connection) -> None:
+    runtime = ProbeRuntime(pane="❯")
+    one = AccountsConfig(profiles=["work"], dirs={"work": "/profiles/work"}, probe_timeout=30)
+    accounts.record(conn, accounts.Reading("work", clock.stamp(NOW - timedelta(minutes=16)),
+                                           "ok", "probe", 10, None, 20, None))
+    loop.tick(deps(conn, runtime, one), NOW)
+    loop.tick(deps(conn, runtime, one), NOW + timedelta(seconds=31))
+    latest = accounts.latest(conn, "work")
+    assert latest is not None
+    assert latest.state == "ok"
+    assert "account.unreadable" not in kinds(conn)
+    assert [spec.uuid for spec in runtime.started][:1] == runtime.stopped
+    assert len(runtime.started) == 2
+    loop.tick(deps(conn, runtime, one), NOW + timedelta(seconds=62))
+    latest = accounts.latest(conn, "work")
+    assert latest is not None
+    assert latest.state == "unreadable"
+    assert kinds(conn).count("account.unreadable") == 1
+
+
+def test_a_probe_rereads_its_statusline_until_usage_has_loaded(conn: sqlite3.Connection) -> None:
+    runtime = ProbeRuntime()
+    loop.tick(deps(conn, runtime), NOW)
+    settings = json.loads(runtime.started[0].settings_path.read_text())
+    assert settings["statusLine"]["refreshInterval"] == 5
+    assert runtime.started[0].settings_path != paths.hooks_settings()
+
+
+def test_a_missed_probe_never_overrides_a_fresher_reading(conn: sqlite3.Connection) -> None:
+    runtime = ProbeRuntime(pane="❯")
+    one = AccountsConfig(profiles=["work"], dirs={"work": "/profiles/work"}, probe_timeout=30)
+    loop.tick(deps(conn, runtime, one), NOW)
+    accounts.record(conn, accounts.Reading("work", clock.stamp(NOW + timedelta(seconds=5)),
+                                           "ok", "seat", 10, None, 20, None))
+    loop.tick(deps(conn, runtime, one), NOW + timedelta(seconds=31))
+    latest = accounts.latest(conn, "work")
+    assert latest is not None
+    assert latest.state == "ok"
+    assert runtime.stopped == [runtime.started[0].uuid]
+    assert len(runtime.started) == 1
+
+
+def test_a_retried_probe_that_reads_keeps_the_profile_usable(conn: sqlite3.Connection) -> None:
+    runtime = ProbeRuntime(pane="❯")
+    one = AccountsConfig(profiles=["work"], dirs={"work": "/profiles/work"}, probe_timeout=30)
+    loop.tick(deps(conn, runtime, one), NOW)
+    loop.tick(deps(conn, runtime, one), NOW + timedelta(seconds=31))
+    seat_reading(conn, runtime.started[1].uuid, 20.0)
+    loop.tick(deps(conn, runtime, one), NOW + timedelta(seconds=40))
+    assert [r.state for r in accounts.readings_since(conn, NOW - timedelta(days=1))] == ["ok"]
 
 
 def test_a_probe_that_fails_to_boot_is_unreadable(conn: sqlite3.Connection) -> None:

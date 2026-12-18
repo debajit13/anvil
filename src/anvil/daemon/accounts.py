@@ -20,6 +20,7 @@ from anvil.runtime.launch import LaunchSpec
 
 SOURCE = "accounts"
 POOL_ASK_KEY = "pool"
+PROBE_ATTEMPTS = 2
 LOGGED_OUT = re.compile(r"(?i)(select login method|please run /login|not logged in|"
                         r"run /theme|choose the text style|light mode \(ansi colors only\)|"
                         r"dark mode \(colorblind-friendly\))")
@@ -87,17 +88,32 @@ def collect_seats(deps: Deps, now: datetime) -> list[str]:
     return recorded
 
 
-def _finish(deps: Deps, name: str, probe_uuid: str, reading: Reading) -> None:
-    before = accounts.latest(deps.conn, name)
-    accounts.record(deps.conn, reading)
+def _drop_probe(deps: Deps, name: str, probe_uuid: str) -> None:
     deps.runtime.stop(probe_uuid)
     with db.transaction(deps.conn):
         deps.conn.execute("DELETE FROM account_probes WHERE profile = ?", (name,))
         deps.conn.execute("DELETE FROM seat_readings WHERE session_id = ?", (probe_uuid,))
+
+
+def _read_since(deps: Deps, probe: sqlite3.Row) -> bool:
+    latest = accounts.latest(deps.conn, probe["profile"])
+    return latest is not None and latest.state == "ok" and latest.at >= probe["started_at"]
+
+
+def _finish(deps: Deps, name: str, probe_uuid: str, reading: Reading) -> None:
+    before = accounts.latest(deps.conn, name)
+    accounts.record(deps.conn, reading)
+    _drop_probe(deps, name, probe_uuid)
     if reading.state != "ok" and (before is None or before.state != reading.state):
         events.add(deps.conn, SOURCE, f"account.{reading.state}", name,
                    f"Account profile {name} is {reading.state.replace('_', ' ')}: Anvil will "
                    f"not start workers on it until it reads again.")
+
+
+def _retry_probe(deps: Deps, probe: sqlite3.Row, now: datetime) -> None:
+    deps.runtime.stop(probe["uuid"])
+    _launch_probe(deps, accounts.profile_named(deps.config.accounts, probe["profile"]), now,
+                  attempt=probe["attempt"] + 1)
 
 
 def finish_probes(deps: Deps, now: datetime) -> list[str]:
@@ -116,6 +132,12 @@ def finish_probes(deps: Deps, now: datetime) -> list[str]:
         elif now - clock.parse(probe["started_at"]) > timeout:
             pane = deps.runtime.pane_text(probe_uuid)
             state = "logged_out" if LOGGED_OUT.search(pane) else "unreadable"
+            if state == "unreadable" and _read_since(deps, probe):
+                _drop_probe(deps, name, probe_uuid)
+                continue
+            if state == "unreadable" and probe["attempt"] < PROBE_ATTEMPTS:
+                _retry_probe(deps, probe, now)
+                continue
             _finish(deps, name, probe_uuid, Reading(profile=name, at=clock.stamp(now),
                                                     state=state, source="probe"))
             done.append(name)
@@ -129,16 +151,18 @@ def _needs_probe(deps: Deps, standing: accounts.Standing, running: set[str],
     return not accounts.fresh(standing.reading, deps.config.accounts, now)
 
 
-def _launch_probe(deps: Deps, profile: Profile, now: datetime) -> None:
+def _launch_probe(deps: Deps, profile: Profile, now: datetime, *, attempt: int = 1) -> None:
     probe_uuid = str(uuidlib.uuid4())
     runtime = deps.config.runtime
     spec = LaunchSpec(uuid=probe_uuid, model=deps.config.models.small, effort="",
-                      launch_dir=paths.launch_dir(), settings_path=hooks.write_settings(),
+                      launch_dir=paths.launch_dir(),
+                      settings_path=hooks.write_probe_settings(),
                       claude_bin=runtime.claude_bin, config_dir=profile.config_dir,
                       env=worker_env(paths.anvil_home()))
     with db.transaction(deps.conn):
-        deps.conn.execute("INSERT OR REPLACE INTO account_probes (profile, uuid, started_at) "
-                          "VALUES (?, ?, ?)", (profile.name, probe_uuid, clock.stamp(now)))
+        deps.conn.execute("INSERT OR REPLACE INTO account_probes (profile, uuid, started_at, "
+                          "attempt) VALUES (?, ?, ?, ?)",
+                          (profile.name, probe_uuid, clock.stamp(now), attempt))
     try:
         deps.runtime.start(spec)
     except BootError as failure:

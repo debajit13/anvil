@@ -18,7 +18,6 @@ from anvil.core import db, io, paths
 from anvil.core.config import Config, RepoConfig
 from anvil.fleet import accounts, git, jobs, ledger, neighbours, seats
 from anvil.github.gh import GhRunner
-from anvil.runtime import hooks
 from anvil.runtime.base import BootError, Session
 from anvil.runtime.deliver import Delivery, Mode
 from anvil.runtime.launch import LaunchSpec
@@ -624,7 +623,8 @@ def step_launch(deps: Deps, plan: Plan, uuid: str, *, dispatch_path: Path, sha: 
     runtime_config = deps.config.runtime
     spec = LaunchSpec(
         uuid=uuid, model=plan.model, effort=plan.effort, launch_dir=paths.launch_dir(),
-        settings_path=hooks.write_settings(), claude_bin=runtime_config.claude_bin,
+        settings_path=accounts.write_worker_settings(deps.config),
+        claude_bin=runtime_config.claude_bin,
         compact_window=runtime_config.compact_window, env=worker_env(paths.anvil_home()),
         fork_from=plan.fork_source.uuid if plan.fork_source else None,
         config_dir=plan.config_dir,

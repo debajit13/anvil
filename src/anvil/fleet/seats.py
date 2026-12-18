@@ -170,12 +170,17 @@ def all_seats(conn: sqlite3.Connection, *, include_gone: bool = True) -> list[Se
     return [_seat(row) for row in rows]
 
 
+def _settled_note(current: Seat, changes: Mapping[str, Any]) -> dict[str, Any]:
+    leaving = current.state == "blocked" and changes.get("state", "blocked") != "blocked"
+    return {"note": None} if leaving else {}
+
+
 def update(conn: sqlite3.Connection, uuid: str, changes: Mapping[str, Any], *,
            actor: str) -> Seat:
     current = get(conn, uuid)
     now = clock.stamp()
     with db.transaction(conn):
-        for key, value in changes.items():
+        for key, value in {**_settled_note(current, changes), **changes}.items():
             old = getattr(current, key)
             if old == value:
                 continue

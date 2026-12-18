@@ -42,7 +42,8 @@ writes a starter configuration, installs the `anvild` service and runs `anvil do
 3. Check everything: `anvil doctor`. Every line that is not green names its fix.
 4. Prove a worker can start: `anvil selftest`.
 5. Start the coordinator: `anvil coord start`, then `anvil coord attach`.
-6. Tell it, in plain words: `take ME-12 in myrepo`.
+6. Tell it, in plain words: `take ME-12 in myrepo and open the PR`. Without "open the PR" the
+   worker pushes its branch and stops until you ask for one.
 7. Open the board: `anvil web open`.
 
 ## Every day
@@ -60,6 +61,10 @@ writes a starter configuration, installs the `anvild` service and runs `anvil do
 | Stop every worker, keeping their work | `anvil stop-all` |
 | Update Anvil | `anvil update` |
 
+To keep the board in the Dock, open it with `anvil web open` and install it: in Chrome, the install
+icon in the address bar; in Safari, File › Add to Dock. Anvil must be running for it to show
+anything; when it is not, the app says so.
+
 `anvil update` builds the new release beside the old one, switches to it and watches it for 30
 seconds. If a loop fails, the board does not answer or the update is interrupted, it goes back to
 the old release.
@@ -70,6 +75,10 @@ the old release.
 - `anvil daemon status` shows each supervisor loop; `anvil daemon logs` has the tracebacks.
 - `anvil reconcile` compares the board with what is really running.
 - `anvil events list --since 1h` shows what happened and what woke the coordinator.
+
+Workers read your personal `~/.claude/CLAUDE.md`, as any Claude Code session does. To leave it out,
+for example when you share your screen, set `owner_instructions = false` under `[workers]`. Your
+own hooks still run.
 
 State lives in `~/.anvil` (override with `ANVIL_HOME`), configuration in
 `~/.config/anvil/config.toml` (override with `ANVIL_CONFIG`). `anvil config show` prints every

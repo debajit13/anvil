@@ -12,4 +12,8 @@ if (root) {
     </StrictMode>,
   );
 }
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch((problem: unknown) =>
+    console.warn("offline page unavailable", problem));
+}
 requestAnimationFrame(() => document.documentElement.classList.remove("rv-pending"));

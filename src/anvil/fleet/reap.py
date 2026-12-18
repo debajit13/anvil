@@ -10,11 +10,10 @@ from typing import Literal, Protocol
 from anvil.briefs import issues
 from anvil.core import paths
 from anvil.core.config import Config
-from anvil.fleet import git, jobs, ledger, seats
+from anvil.fleet import accounts, git, jobs, ledger, seats
 from anvil.fleet.spawn import worker_env
 from anvil.github import pulls
 from anvil.github.gh import GhRunner
-from anvil.runtime import hooks
 from anvil.runtime.base import Session
 from anvil.runtime.deliver import Delivery, Mode
 from anvil.runtime.launch import LaunchSpec
@@ -243,7 +242,8 @@ def resume(deps: Deps, seat: seats.Seat) -> None:
     runtime = deps.config.runtime
     spec = LaunchSpec(uuid=seat.uuid, model=seat.model or deps.config.models.mid,
                       effort=seat.effort or "", launch_dir=paths.launch_dir(),
-                      settings_path=hooks.write_settings(), claude_bin=runtime.claude_bin,
+                      settings_path=accounts.write_worker_settings(deps.config),
+                      claude_bin=runtime.claude_bin,
                       compact_window=runtime.compact_window, config_dir=seat.config_dir,
                       resume=True, env=worker_env(paths.anvil_home()))
     seats.update(deps.conn, seat.uuid, {"live_status": "booting", "live_source": None},

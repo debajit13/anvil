@@ -96,6 +96,19 @@ def test_a_bad_label_is_refused(conn: sqlite3.Connection, label: str) -> None:
         make(conn, label=label)
 
 
+def test_leaving_blocked_clears_what_the_worker_was_waiting_for(conn: sqlite3.Connection) -> None:
+    make(conn)
+    seats.update(conn, "u1", {"state": "blocked", "note": "asked the owner"}, actor="worker")
+    assert seats.update(conn, "u1", {"state": "working"}, actor="worker").note is None
+
+
+def test_a_note_given_on_leaving_blocked_is_kept(conn: sqlite3.Connection) -> None:
+    make(conn)
+    seats.update(conn, "u1", {"state": "blocked", "note": "asked the owner"}, actor="worker")
+    moved = seats.update(conn, "u1", {"state": "working", "note": "half way"}, actor="worker")
+    assert moved.note == "half way"
+
+
 def test_update_records_history(conn: sqlite3.Connection) -> None:
     make(conn)
     updated = seats.update(conn, "u1", {"state": "working", "note": "go"}, actor="worker")

@@ -26,6 +26,7 @@ class ConfigError(Exception):
 @dataclass(frozen=True)
 class WorkersConfig:
     max_live: int = 4
+    owner_instructions: bool = True
 
 
 @dataclass(frozen=True)

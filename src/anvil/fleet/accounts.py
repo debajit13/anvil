@@ -10,7 +10,8 @@ from pathlib import Path
 from typing import Literal
 
 from anvil.core import clock, db
-from anvil.core.config import AccountsConfig
+from anvil.core.config import AccountsConfig, Config
+from anvil.runtime import hooks
 
 DEFAULT = "default"
 State = Literal["ok", "unreadable", "logged_out", "unread"]
@@ -91,6 +92,14 @@ def profiles(config: AccountsConfig) -> list[Profile]:
         found.append(Profile(name, directory, name in config.coordinators_only,
                              name in config.reserve))
     return found
+
+
+def write_worker_settings(config: Config) -> Path:
+    if config.workers.owner_instructions:
+        return hooks.write_settings()
+    homes = [Path(p.config_dir) if p.config_dir else Path.home() / ".claude"
+             for p in profiles(config.accounts)]
+    return hooks.write_settings(skip_instructions=[str(h / "CLAUDE.md") for h in homes])
 
 
 def profile_named(config: AccountsConfig, name: str) -> Profile:
