@@ -14,7 +14,6 @@ from anvil.events import store as events
 from anvil.fleet import accounts
 from anvil.fleet.accounts import Profile, Reading
 from anvil.fleet.spawn import worker_env
-from anvil.runtime import hooks
 from anvil.runtime.base import BootError, Session
 from anvil.runtime.launch import LaunchSpec
 
@@ -143,7 +142,8 @@ def _launch_probe(deps: Deps, profile: Profile, now: datetime, *, attempt: int =
     probe_uuid = str(uuidlib.uuid4())
     runtime = deps.config.runtime
     spec = LaunchSpec(uuid=probe_uuid, model=deps.config.models.small, effort="",
-                      launch_dir=paths.launch_dir(), settings_path=hooks.write_settings(),
+                      launch_dir=paths.launch_dir(),
+                      settings_path=accounts.write_worker_settings(deps.config),
                       claude_bin=runtime.claude_bin, config_dir=profile.config_dir,
                       env=worker_env(paths.anvil_home()))
     with db.transaction(deps.conn):

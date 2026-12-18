@@ -76,6 +76,10 @@ the old release.
 - `anvil reconcile` compares the board with what is really running.
 - `anvil events list --since 1h` shows what happened and what woke the coordinator.
 
+Workers read your personal `~/.claude/CLAUDE.md`, as any Claude Code session does. To leave it out,
+for example when you share your screen, set `owner_instructions = false` under `[workers]`. Your
+own hooks still run.
+
 State lives in `~/.anvil` (override with `ANVIL_HOME`), configuration in
 `~/.config/anvil/config.toml` (override with `ANVIL_CONFIG`). `anvil config show` prints every
 setting with the source of its value.
