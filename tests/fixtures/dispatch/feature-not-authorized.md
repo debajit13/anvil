@@ -35,7 +35,7 @@ it.
 Your branch is 3 commits behind `origin/main` at dispatch. Before you change files, and again before you push, run `git fetch origin main` and `git rebase origin/main`; resolve conflicts in your own changes only.
 
 ## Pull request
-You are not authorized to open a pull request. Stop at `pushed`: write the title and body you would use to `/a/sbx-1/PR.md`, run `anvil set self state=pushed branch=<branch>`, and finish.
+You are not authorized to open a pull request. Stop at `pushed`: write the title and body you would use to `/a/sbx-1/PR.md` (title `[SBX-1] Verb …`; body with `Closes #1` and a `## Spec` block — Asked, Evidence, Decision, Risks, Tests), run `anvil set self state=pushed branch=<branch>`, and finish.
 
 ## If your context is compacted
 Keep: the path of this dispatch (read it again), the ticket key, your branch and worktree, what

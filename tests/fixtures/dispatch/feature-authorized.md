@@ -52,7 +52,7 @@ resolve it. `nit` comments are optional. Push again and the next round runs by i
 3 rounds). Never ask for the review, dismiss it, or set its status yourself.
 
 ## Pull request
-You may open one pull request with `gh pr create`: title `[SBX-1] Verb …`; body with `Closes #1` and a `## Spec` block — Asked, Evidence, Decision, Risks, Tests. When you change UI (`ui/`), add a picture of it to the body. Then run `anvil set self state=pr-open pr_url=<url>`.
+You may open one pull request with `gh pr create`: title `[SBX-1] Verb …`; body with `Closes #1` and a `## Spec` block — Asked, Evidence, Decision, Risks, Tests; when you change UI (`ui/`), a picture of it in the body. Then run `anvil set self state=pr-open pr_url=<url>`.
 
 ## If your context is compacted
 Keep: the path of this dispatch (read it again), the ticket key, your branch and worktree, what

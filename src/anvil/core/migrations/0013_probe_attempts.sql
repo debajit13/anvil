@@ -1,0 +1,1 @@
+ALTER TABLE account_probes ADD COLUMN attempt INTEGER NOT NULL DEFAULT 1;

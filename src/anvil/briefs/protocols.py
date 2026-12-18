@@ -111,21 +111,25 @@ def freshness_block(base: str | None, behind: int | None) -> str:
 
 
 def pr_block(dispatch: Dispatch) -> str:
+    shape = _pr_shape(dispatch)
     if not dispatch.pr_authorized:
         target = dispatch.pr_body_path or Path("PR.md")
         return ("## Pull request\nYou are not authorized to open a pull request. Stop at "
-                f"`pushed`: write the title and body you would use to `{target}`, run "
+                f"`pushed`: write the title and body you would use to `{target}` ({shape}), run "
                 "`anvil set self state=pushed branch=<branch>`, and finish.")
+    return (f"## Pull request\nYou may open one pull request with `gh pr create`: {shape}. Then "
+            "run `anvil set self state=pr-open pr_url=<url>`.")
+
+
+def _pr_shape(dispatch: Dispatch) -> str:
     key = dispatch.key or "KEY"
     closes = f"`Closes #{dispatch.issue_number}`" if dispatch.issue_number else "the issue link"
     picture = ""
     if dispatch.ui_paths:
         shown = ", ".join(f"`{p}`" for p in dispatch.ui_paths)
-        picture = f" When you change UI ({shown}), add a picture of it to the body."
-    return ("## Pull request\nYou may open one pull request with `gh pr create`: title "
-            f"`[{key}] Verb …`; body with {closes} and a `## Spec` block — Asked, Evidence, "
-            f"Decision, Risks, Tests.{picture} Then run "
-            "`anvil set self state=pr-open pr_url=<url>`.")
+        picture = f"; when you change UI ({shown}), a picture of it in the body"
+    return (f"title `[{key}] Verb …`; body with {closes} and a `## Spec` block — Asked, "
+            f"Evidence, Decision, Risks, Tests{picture}")
 
 
 def compose_dispatch(dispatch: Dispatch) -> str:

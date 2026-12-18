@@ -53,6 +53,8 @@ def test_an_unauthorized_pr_stops_at_pushed() -> None:
     text = protocols.compose_dispatch(CASES["feature-not-authorized"])
     assert "not authorized to open a pull request" in text
     assert "/a/sbx-1/PR.md" in text
+    assert "`Closes #1`" in text
+    assert "`## Spec` block" in text
     assert "## Review" not in text
     assert "3 commits behind `origin/main`" in text
 

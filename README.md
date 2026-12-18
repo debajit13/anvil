@@ -42,7 +42,8 @@ writes a starter configuration, installs the `anvild` service and runs `anvil do
 3. Check everything: `anvil doctor`. Every line that is not green names its fix.
 4. Prove a worker can start: `anvil selftest`.
 5. Start the coordinator: `anvil coord start`, then `anvil coord attach`.
-6. Tell it, in plain words: `take ME-12 in myrepo`.
+6. Tell it, in plain words: `take ME-12 in myrepo and open the PR`. Without "open the PR" the
+   worker pushes its branch and stops until you ask for one.
 7. Open the board: `anvil web open`.
 
 ## Every day

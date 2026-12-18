@@ -129,6 +129,37 @@ def test_a_probe_showing_the_login_screen_marks_the_profile_logged_out(
     assert picked.profile is None
 
 
+def test_one_slow_probe_is_tried_again_before_the_profile_is_called_unreadable(
+        conn: sqlite3.Connection) -> None:
+    runtime = ProbeRuntime(pane="❯")
+    one = AccountsConfig(profiles=["work"], dirs={"work": "/profiles/work"}, probe_timeout=30)
+    accounts.record(conn, accounts.Reading("work", clock.stamp(NOW - timedelta(minutes=16)),
+                                           "ok", "probe", 10, None, 20, None))
+    loop.tick(deps(conn, runtime, one), NOW)
+    loop.tick(deps(conn, runtime, one), NOW + timedelta(seconds=31))
+    latest = accounts.latest(conn, "work")
+    assert latest is not None
+    assert latest.state == "ok"
+    assert "account.unreadable" not in kinds(conn)
+    assert [spec.uuid for spec in runtime.started][:1] == runtime.stopped
+    assert len(runtime.started) == 2
+    loop.tick(deps(conn, runtime, one), NOW + timedelta(seconds=62))
+    latest = accounts.latest(conn, "work")
+    assert latest is not None
+    assert latest.state == "unreadable"
+    assert kinds(conn).count("account.unreadable") == 1
+
+
+def test_a_retried_probe_that_reads_keeps_the_profile_usable(conn: sqlite3.Connection) -> None:
+    runtime = ProbeRuntime(pane="❯")
+    one = AccountsConfig(profiles=["work"], dirs={"work": "/profiles/work"}, probe_timeout=30)
+    loop.tick(deps(conn, runtime, one), NOW)
+    loop.tick(deps(conn, runtime, one), NOW + timedelta(seconds=31))
+    seat_reading(conn, runtime.started[1].uuid, 20.0)
+    loop.tick(deps(conn, runtime, one), NOW + timedelta(seconds=40))
+    assert [r.state for r in accounts.readings_since(conn, NOW - timedelta(days=1))] == ["ok"]
+
+
 def test_a_probe_that_fails_to_boot_is_unreadable(conn: sqlite3.Connection) -> None:
     runtime = ProbeRuntime(boot_tail="something went wrong")
     one = AccountsConfig(profiles=["work"], dirs={"work": "/profiles/work"})
