@@ -1,4 +1,4 @@
-import type { Account, Board } from "../api";
+import type { Account, Board, Budget } from "../api";
 import { Icon, PageHeader, clock, relative, until } from "../components/common";
 
 const HIGH = 0.8;
@@ -40,6 +40,57 @@ function AccountCard({ account, now }: { account: Account; now: string }) {
   );
 }
 
+function money(value: number | null): string {
+  return value === null ? "—" : `$${value.toFixed(2)}`;
+}
+
+function thousands(value: number | null): string {
+  return value === null ? "—" : `${Math.round(value / 1000)}K`;
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-lg bg-srf-1 p-4">
+      <span className="text-label-l text-on-srf-v">{label}</span>
+      <span className="font-brand text-title-l text-on-srf">{value}</span>
+    </div>
+  );
+}
+
+function BudgetSection({ budget }: { budget: Budget }) {
+  const context = budget.coordinator_context;
+  return (
+    <section aria-label="Budget" className="mt-8 flex flex-col gap-4">
+      <h2 className="font-brand text-title-l text-on-srf">Budget today</h2>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="Spent" value={money(budget.total)} />
+        <Stat label="Workers" value={money(budget.workers)} />
+        <Stat label="Coordinator" value={money(budget.coordinator)} />
+        <Stat label={`Per merged PR (${budget.merged_prs})`} value={money(budget.per_merged_pr)} />
+      </div>
+      {context !== null && (
+        <div className="card p-5">
+          <Bar label={`Coordinator context · ${thousands(context)} of ${thousands(budget.restart_tokens)} before a fresh start`}
+            share={Math.min(1, context / budget.restart_tokens)} />
+        </div>
+      )}
+      {budget.seats.length > 0 && (
+        <ul className="card flex flex-col divide-y divide-out-v px-5">
+          {budget.seats.map((seat) => (
+            <li key={seat.label} className="flex items-center justify-between gap-4 py-3 text-body-m">
+              <span className="font-bold text-on-srf">{seat.label}</span>
+              <span className="text-on-srf-v">context {thousands(seat.context)} · {money(seat.cost)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-body-m text-on-srf-v">
+        API-equivalent cost from Claude Code&apos;s own statusline, since midnight UTC. Reviews {money(budget.reviews)}, digest {money(budget.digest)}.
+      </p>
+    </section>
+  );
+}
+
 export function LimitsPage({ board }: { board: Board }) {
   return (
     <div>
@@ -55,10 +106,11 @@ export function LimitsPage({ board }: { board: Board }) {
         </div>
       ) : (
         <p className="text-body-l text-on-srf-v">
-          No account profiles yet. Add them with `anvil accounts add` and their 5-hour and 7-day
-          usage shows here.
+          No account readings yet. List profiles in config [accounts] profiles; anvild reads
+          their 5-hour and 7-day usage every few minutes.
         </p>
       )}
+      {board.budget && <BudgetSection budget={board.budget} />}
     </div>
   );
 }

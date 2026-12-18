@@ -47,6 +47,7 @@ RULES: tuple[Rule, ...] = (
     Rule("digest", kind="seat.unsent"),
     Rule("log", kind="seat.gone", text=re.compile(r"^\S+ \[merged\]")),
     Rule("log", kind="pr.review", text=re.compile(r"^commented by \S+ on \S+: \(no text\)$")),
+    Rule("wake", kind="coord.context"),
     Rule("wake", kind="seat.turn"),
     Rule("wake", kind="seat.question"),
     Rule("wake", kind="seat.waiting"),

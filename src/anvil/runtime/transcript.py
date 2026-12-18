@@ -20,6 +20,29 @@ class ApiStop:
 
 
 @dataclass(frozen=True)
+class Usage:
+    input: int = 0
+    cache_write: int = 0
+    cache_read: int = 0
+    output: int = 0
+
+    @property
+    def context(self) -> int:
+        return self.input + self.cache_write + self.cache_read
+
+    def plus(self, other: Usage) -> Usage:
+        return Usage(self.input + other.input, self.cache_write + other.cache_write,
+                     self.cache_read + other.cache_read, self.output + other.output)
+
+
+def usage_of(usage: Obj) -> Usage:
+    return Usage(jsonish.integer(usage, "input_tokens") or 0,
+                 jsonish.integer(usage, "cache_creation_input_tokens") or 0,
+                 jsonish.integer(usage, "cache_read_input_tokens") or 0,
+                 jsonish.integer(usage, "output_tokens") or 0)
+
+
+@dataclass(frozen=True)
 class Summary:
     assistant_ids: tuple[str, ...] = ()
     last_text: str = ""
@@ -27,6 +50,15 @@ class Summary:
     human_prompts: tuple[str, ...] = ()
     output_tokens: int = 0
     api_stop: ApiStop | None = None
+    by_model: tuple[tuple[str, Usage], ...] = ()
+    last_usage: Usage = field(default_factory=Usage)
+
+    @property
+    def total(self) -> Usage:
+        found = Usage()
+        for _model, usage in self.by_model:
+            found = found.plus(usage)
+        return found
 
     @property
     def assistant_count(self) -> int:
@@ -57,6 +89,8 @@ class _Tally:
     last_text: str = ""
     output_tokens: int = 0
     api_stop: ApiStop | None = None
+    by_model: dict[str, Usage] = field(default_factory=dict[str, Usage])
+    last_usage: Usage = field(default_factory=Usage)
 
     def assistant(self, record: Obj) -> None:
         message = jsonish.obj(record, "message")
@@ -68,6 +102,11 @@ class _Tally:
             self.ids.append(message_id)
             usage = jsonish.obj(message, "usage")
             self.output_tokens += jsonish.integer(usage, "output_tokens") or 0
+            counted = usage_of(usage)
+            model = jsonish.text(message, "model") or "unknown"
+            self.by_model[model] = self.by_model.get(model, Usage()).plus(counted)
+            if counted.context:
+                self.last_usage = counted
         for block in map(jsonish.as_obj, jsonish.items(message, "content")):
             text = jsonish.text(block, "text")
             if jsonish.text(block, "type") == "text" and text:
@@ -83,7 +122,8 @@ class _Tally:
     def summary(self) -> Summary:
         last_message = "\n".join(self.texts[self.ids[-1]]) if self.ids else ""
         return Summary(tuple(self.ids), self.last_text, last_message, tuple(self.prompts),
-                       self.output_tokens, self.api_stop)
+                       self.output_tokens, self.api_stop, tuple(self.by_model.items()),
+                       self.last_usage)
 
 
 def api_stop_of(record: Obj) -> ApiStop | None:
