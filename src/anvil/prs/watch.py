@@ -289,7 +289,7 @@ def pass_one(deps: Deps, url: str) -> Report:
     except pr_facts.FactsError as failure:
         report.error = str(failure)
         return report
-    pulls.save_facts(deps.conn, facts)
+    pulls.save_facts(deps.conn, facts, by_pass=True)
     report.new = report_new(deps.conn, facts)
     if facts.state != "OPEN":
         if not merged_by_us(deps.conn, facts):
@@ -321,11 +321,17 @@ def due(pull: pulls.Pull | None, every: float) -> bool:
     return clock.utc_now() - clock.parse(pull.read_at) >= timedelta(seconds=every)
 
 
+def reviewed_since_read(conn: sqlite3.Connection, url: str, pull: pulls.Pull | None) -> bool:
+    read_at = (pull.read_at if pull else None) or ""
+    return any(row.ended_at and row.ended_at > read_at for row in reviews.of_url(conn, url))
+
+
 def tick(deps: Deps) -> list[Report]:
     done: list[Report] = []
     for url in watch_set(deps.conn, deps.config):
         pull = pulls.get(deps.conn, url)
-        if not due(pull, deps.config.prs.pass_every):
+        if not (due(pull, deps.config.prs.pass_every)
+                or reviewed_since_read(deps.conn, url, pull)):
             probe = pr_facts.probe(deps.gh, url, pull.etag if pull else None)
             pulls.save_probe(deps.conn, url, probe.etag)
             if not probe.changed:

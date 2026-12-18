@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from anvil.asks import store as asks
 from anvil.core import db, paths
 from anvil.events import store
 from anvil.fleet import jobs, seats
@@ -74,3 +75,10 @@ def test_check_reports_a_missing_file_and_a_stale_board(conn: sqlite3.Connection
     seats.create(conn, uuid="u2", label="late", workdir="/w", model="m", effort="",
                  brief_path="/b", brief_sha="s")
     assert any("late" in problem for problem in state.check(conn))
+
+
+def test_open_asks_are_handed_over(conn: sqlite3.Connection) -> None:
+    assert "- Open asks: none" in state.compose(conn, NOTES, now=NOW)
+    asks.file(conn, asks.Draft("Divide by zero?", "The issue leaves it open.",
+                               ("Raise an error", "Return None"), 1))
+    assert "- Open asks: #1 Divide by zero?" in state.compose(conn, NOTES, now=NOW)

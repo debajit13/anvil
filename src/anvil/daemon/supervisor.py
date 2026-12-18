@@ -7,6 +7,7 @@ import threading
 import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from anvil.core import clock, db
 from anvil.core.clock import Clock
@@ -16,6 +17,12 @@ SOURCE = "anvild"
 REPORT_AFTER = 3
 ERROR_CHARS = 300
 IDLE_CAP = 1.0
+LOOP_INTERVALS = {"sessions": 5, "questions": 5, "board": 30, "seatcheck": 60, "waits": 60,
+                  "comments": 120, "prs": 60, "reviews": 15, "steward": 300, "accounts": 300,
+                  "digest": 600, "context": 60}
+DEFAULT_INTERVAL = 60.0
+STALE_FACTOR = 3.0
+MIN_STALE_S = 90.0
 
 
 @dataclass(frozen=True)
@@ -116,3 +123,9 @@ def heartbeats(conn: sqlite3.Connection) -> list[Heartbeat]:
     return [Heartbeat(str(r["loop"]), str(r["at"]), bool(r["ok"]), r["error"],
                       int(r["failures"]), int(r["ticks"]), r["last_ok"], r["pid"])
             for r in rows]
+
+
+def is_stale(beat: Heartbeat, now: datetime) -> bool:
+    interval = LOOP_INTERVALS.get(beat.loop, DEFAULT_INTERVAL)
+    age = (now - clock.parse(beat.at)).total_seconds()
+    return age > max(interval * STALE_FACTOR, MIN_STALE_S)

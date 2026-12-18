@@ -19,6 +19,7 @@ from anvil.cli import (
     fleet_cmd,
     heavy_cmd,
     lifecycle_cmd,
+    ops_cmd,
     pr_cmd,
     web_cmd,
 )
@@ -28,7 +29,7 @@ from anvil.core.db import MigrationError
 
 GROUPS = (fleet_cmd, lifecycle_cmd, brief_cmd, events_cmd, pr_cmd, ask_cmd, web_cmd,
           accounts_cmd, cost_cmd, digest_cmd, heavy_cmd, coord_cmd, daemon_cmd, config_cmd,
-          db_cmd)
+          ops_cmd, db_cmd)
 
 
 def anvil_version() -> str:

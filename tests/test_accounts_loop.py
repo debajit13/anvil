@@ -258,3 +258,12 @@ def test_a_profile_still_logged_out_is_not_announced_again(conn: sqlite3.Connect
     loop.tick(deps(conn, runtime, one), NOW + timedelta(minutes=20))
     assert len(runtime.started) == 2
     assert kinds(conn).count("account.logged_out") == 1
+
+
+def test_stopping_the_daemon_stops_a_running_probe(conn: sqlite3.Connection) -> None:
+    runtime = ProbeRuntime()
+    loop.tick(deps(conn, runtime), NOW)
+    started = sorted(s.uuid for s in runtime.started)
+    assert loop.abandon_probes(deps(conn, runtime)) == started
+    assert sorted(runtime.stopped) == started
+    assert conn.execute("SELECT COUNT(*) FROM account_probes").fetchone()[0] == 0

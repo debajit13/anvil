@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from anvil.asks import store as asks
 from anvil.core import clock, io, paths
 from anvil.events import store
 from anvil.fleet import jobs, seats
@@ -75,11 +76,12 @@ def jobs_section(conn: sqlite3.Connection) -> str:
 def holds_section(conn: sqlite3.Connection) -> str:
     held = [j.ticket for j in _active_jobs(conn) if j.ticket]
     paused = [s.label for s in seats.all_seats(conn) if s.paused]
+    open_asks = [f"#{a.id} {_cell(a.title)}" for a in asks.listed(conn)]
     return "\n".join(["## Holds", "",
                       f"- Tickets with an active job (spawning them again is refused): "
                       f"{', '.join(held) or 'none'}",
                       f"- Workers stopped with `anvil kill`: {', '.join(paused) or 'none'}",
-                      "- Open asks: not tracked yet (asks arrive in a later phase)", ""])
+                      f"- Open asks: {'; '.join(open_asks) or 'none'}", ""])
 
 
 def recent_section(conn: sqlite3.Connection) -> str:

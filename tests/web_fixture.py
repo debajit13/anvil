@@ -73,7 +73,7 @@ def populate(conn: sqlite3.Connection, runtime: FakeRuntime) -> None:
                                number=number, repo="debajit13/anvil-sandbox",
                                title=f"[{TICKETS[index]}] Change number {number}",
                                head_sha=f"{index:x}" * 40, checks=checks)
-        pulls.save_facts(conn, facts)
+        pulls.save_facts(conn, facts, by_pass=True)
         reviews.queue(conn, facts.url, facts.head_sha)
         if index == 1:
             pulls.hold(conn, facts.url, "owner", "waiting for the release")

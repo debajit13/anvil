@@ -10,7 +10,7 @@ from anvil.asks import store as asks_store
 from anvil.asks.store import Ask
 from anvil.core import clock, switches
 from anvil.core.config import AccountsConfig, Config
-from anvil.daemon.supervisor import Heartbeat, heartbeats
+from anvil.daemon.supervisor import Heartbeat, heartbeats, is_stale
 from anvil.events import store as events
 from anvil.fleet import accounts, cost, heavy
 from anvil.fleet import seats as seats_store
@@ -21,12 +21,7 @@ from anvil.prs import store as pulls_store
 from anvil.review import store as reviews
 from anvil.review.store import ReviewRow
 
-STALE_FACTOR = 3.0
-MIN_STALE = timedelta(seconds=90)
 EVENTS_SHOWN = 40
-LOOP_INTERVALS = {"sessions": 5, "questions": 5, "board": 30, "seatcheck": 60, "waits": 60,
-                  "comments": 120, "prs": 60, "reviews": 15, "steward": 300, "accounts": 300,
-                  "digest": 600, "context": 60}
 NEEDS_YOU = frozenset({"blocked"})
 
 
@@ -122,12 +117,10 @@ def pull_row(view: PullView) -> dict[str, Any]:
 
 
 def heartbeat_row(beat: Heartbeat, now: datetime) -> dict[str, Any]:
-    interval = LOOP_INTERVALS.get(beat.loop, 60)
     age = (now - clock.parse(beat.at)).total_seconds()
-    stale = age > max(interval * STALE_FACTOR, MIN_STALE.total_seconds())
     return {"loop": beat.loop, "at": beat.at, "ok": beat.ok, "error": beat.error,
             "failures": beat.failures, "ticks": beat.ticks, "age": round(age),
-            "stale": stale}
+            "stale": is_stale(beat, now)}
 
 
 def account_verdict(standing: accounts.Standing, config: AccountsConfig) -> str:

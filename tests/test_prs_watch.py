@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import dataclasses
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
-from anvil.core import switches
+from anvil.core import clock, switches
 from anvil.core.config import Config, MergeConfig, ReviewConfig
 from anvil.events import store as events
 from anvil.fleet import jobs, seats
@@ -233,6 +234,32 @@ def test_tick_probes_between_passes_and_reads_when_the_etag_changes(world: World
     assert watch.tick(deps) == []
     world.gh.on("api", "-i", reply='HTTP/2.0 200 OK\nEtag: "two"\n\n{}')
     assert len(watch.tick(deps)) == 1
+
+
+def test_a_review_that_just_ended_brings_the_next_pass_forward(world: World) -> None:
+    fixture = Fixture(world, on_sandbox(checks=(ci(),)))
+    deps = fixture.deps()
+    world.gh.on("api", "-i", reply='HTTP/2.0 304 Not Modified\nEtag: "one"\n\n')
+    assert len(watch.tick(deps)) == 1
+    assert watch.tick(deps) == []
+    row = reviews.of_url(world.conn, URL)[0]
+    ended = clock.stamp(clock.utc_now())
+    reviews.mark(world.conn, row.id, verdict="pass", ended_at=ended)
+    assert len(watch.tick(deps)) == 1
+    assert watch.tick(deps) == []
+
+
+def test_looking_at_a_pr_by_hand_does_not_postpone_its_next_pass(world: World) -> None:
+    facts = on_sandbox(checks=(ci(),))
+    deps = Fixture(world, facts).deps()
+    watch.tick(deps)
+    before = pulls.get(world.conn, URL)
+    pulls.save_facts(world.conn, facts, by_pass=False, now=clock.utc_now() + timedelta(minutes=4))
+    after = pulls.get(world.conn, URL)
+    assert before is not None
+    assert after is not None
+    assert after.read_at == before.read_at
+    assert after.checked_at != before.checked_at
 
 
 def test_config_has_watch_defaults() -> None:

@@ -101,7 +101,7 @@ def run_merge(args: argparse.Namespace) -> int:
             read = pr_facts.read(fleet.gh, args.target)
         except pr_facts.FactsError as problem:
             return fail(str(problem))
-        pulls.save_facts(fleet.conn, read)
+        pulls.save_facts(fleet.conn, read, by_pass=False)
         if args.check:
             decision = merging.check(deps, read)
             print(_decision_text(read, decision.unmet))
@@ -247,7 +247,7 @@ def run_review_queue(args: argparse.Namespace) -> int:
     fleet = Fleet()
     try:
         read = pr_facts.read(fleet.gh, args.url)
-        pulls.save_facts(fleet.conn, read)
+        pulls.save_facts(fleet.conn, read, by_pass=False)
         row = reviews.queue(fleet.conn, read.url, read.head_sha, force=args.force)
         print(f"{read.url}: review {row.id} round {row.round} on {read.head_sha[:7]} "
               f"is {row.verdict} (anvild runs it within 15 s)")

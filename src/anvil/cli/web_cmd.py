@@ -48,6 +48,20 @@ def board_up(port: int) -> bool:
         return False
 
 
+def board_is_ours(port: int) -> bool:
+    try:
+        saved = (paths.web_dir() / auth.TOKEN_FILE).read_text().strip()
+    except OSError:
+        return False
+    request = urllib.request.Request(f"{base_url(port)}/api/board",
+                                     headers={"Cookie": f"{auth.COOKIE}={saved}"})
+    try:
+        with urllib.request.urlopen(request, timeout=PROBE_TIMEOUT):
+            return True
+    except (urllib.error.URLError, OSError):
+        return False
+
+
 def run_open(args: argparse.Namespace) -> int:
     if os.environ.get(SEAT_ENV):
         return fail("the board is the owner's; workers do not open it")

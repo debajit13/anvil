@@ -10,9 +10,8 @@ from anvil.cli.fleetctx import Fleet, fail
 from anvil.core import clock, paths
 from anvil.daemon import main as daemon_main
 from anvil.daemon import service
-from anvil.daemon.supervisor import heartbeats
+from anvil.daemon.supervisor import heartbeats, is_stale
 
-STALE_AFTER_S = 180.0
 FOLLOW_POLL = 1.0
 
 
@@ -106,7 +105,7 @@ def run_status(_args: argparse.Namespace) -> int:
         fleet.close()
     for beat in beats:
         age = _age(beat.at)
-        stale = " STALE" if age is not None and age > STALE_AFTER_S else ""
+        stale = " STALE" if is_stale(beat, clock.utc_now()) else ""
         health = "ok" if beat.ok else f"FAILING x{beat.failures}: {beat.error}"
         print(f"  {beat.loop:<10} {health:<12} last run {age or 0:.0f}s ago, "
               f"{beat.ticks} runs{stale}")
