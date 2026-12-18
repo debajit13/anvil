@@ -1,0 +1,20 @@
+# Anvil configuration. `anvil config show` prints every setting with its default.
+
+[workers]
+max_live = 4
+
+# Short ticket keys: ME-12 means issue 12 in this repository.
+# [issues.prefixes]
+# ME = "<owner>/<repo>"
+
+# Every repository Anvil may work in; `anvil spawn` refuses any other.
+# [repos.myrepo]
+# path = "~/code/myrepo"
+# github = "<owner>/<repo>"
+# default_branch = "main"
+# conventions = ["make test"]
+
+# Claude Code profiles: each is a CLAUDE_CONFIG_DIR signed in to one account.
+# [accounts]
+# profiles = ["default", "work"]
+# dirs = { work = "~/.claude-work" }

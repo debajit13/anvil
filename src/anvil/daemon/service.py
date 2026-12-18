@@ -63,7 +63,9 @@ def describe(*, home: Path | None = None, kind: Platform | None = None,
     source = os.environ if environ is None else environ
     env = {key: source[key] for key in PASSED_ENV if source.get(key)}
     env[paths.HOME_ENV] = str(anvil_home)
-    binary = Path(executable or sys.executable).parent / "anvild"
+    installed = paths.release_bin(paths.current_release())
+    default_bin = installed if (installed / "anvild").exists() else Path(sys.executable).parent
+    binary = (Path(executable).parent if executable else default_bin) / "anvild"
     log_path = anvil_home / "logs" / "anvild.out"
     if chosen == "launchd":
         name = BASE_LABEL + tail

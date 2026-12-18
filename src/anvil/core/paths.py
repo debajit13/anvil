@@ -81,6 +81,22 @@ def assets_root() -> Path:
     return Path(__file__).resolve().parents[3]
 
 
+def app_dir() -> Path:
+    return anvil_home() / "app"
+
+
+def releases_dir() -> Path:
+    return app_dir() / "releases"
+
+
+def current_release() -> Path:
+    return app_dir() / "current"
+
+
+def release_bin(release: Path) -> Path:
+    return release / ".venv" / "bin"
+
+
 def web_dir() -> Path:
     return anvil_home() / "web"
 
