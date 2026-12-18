@@ -174,6 +174,8 @@ def run_wait(args: argparse.Namespace) -> int:
     try:
         if claimed.retired:
             coordinator.retire(fleet.conn, fleet.runtime, claimed.retired)
+        if coord and args.role == store.COORDINATOR:
+            coordinator.retire_older(fleet.conn, fleet.runtime, coord)
         if args.replay:
             replayed = wait.replay(fleet.conn, args.role, coord=coord)
             if replayed:

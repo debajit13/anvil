@@ -13,6 +13,7 @@ from anvil.events.store import Event
 
 POLL = 2.0
 RAW_DIGEST_AFTER = timedelta(minutes=25)
+GENERATION_ONLY = frozenset({"coord.context"})
 REPLAY_WINDOW = timedelta(seconds=120)
 BATCH_LIMIT = 200
 
@@ -161,4 +162,5 @@ def replay(conn: sqlite3.Connection, role: str, *, now: datetime | None = None,
     rows = conn.execute("SELECT id FROM batches WHERE role = ? AND printed_at >= ? "
                         "AND acked_at IS NOT NULL AND (? IS NULL OR printed_to IS NOT ?) "
                         "ORDER BY printed_at", (role, floor, coord, coord))
-    return [event for row in rows for event in _events_of(conn, str(row["id"]))]
+    return [event for row in rows for event in _events_of(conn, str(row["id"]))
+            if event.kind not in GENERATION_ONLY]

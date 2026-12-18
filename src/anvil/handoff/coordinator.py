@@ -209,6 +209,17 @@ def restart(conn: sqlite3.Connection, sessions: Sessions, config: Config, assets
     return written, new
 
 
+def retire_older(conn: sqlite3.Connection, sessions: Sessions, uuid: str) -> list[str]:
+    me = find(conn, uuid)
+    if me is None:
+        return []
+    older = [g for g in generations(conn)
+             if g.generation < me.generation and g.retired_at is None]
+    for stale in older:
+        retire(conn, sessions, stale.uuid)
+    return [g.session_name for g in older]
+
+
 def retire(conn: sqlite3.Connection, sessions: Sessions, uuid: str) -> bool:
     found = find(conn, uuid)
     if found is None or found.retired_at:
