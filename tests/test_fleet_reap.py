@@ -69,6 +69,28 @@ def test_unpushed_commits_are_refused_then_reaped_once_pushed(world: World) -> N
     assert not tree.exists()
 
 
+def test_python_caches_left_in_the_worktree_do_not_block_a_reap(world: World) -> None:
+    seat = ticket_seat(world)
+    tree = Path(seat.worktree or "")
+    (tree / "__pycache__").mkdir()
+    (tree / "__pycache__" / "calc.cpython-312.pyc").write_bytes(b"\0")
+    (tree / ".pytest_cache").mkdir()
+    (tree / ".pytest_cache" / "README.md").write_text("cache")
+    reap.reap(world.reap_deps(), "sbx-1")
+    assert not tree.exists()
+
+
+def test_a_squash_merged_leg_is_reaped_although_its_commits_are_not_on_the_base(
+        world: World) -> None:
+    seat = ticket_seat(world)
+    tree = Path(seat.worktree or "")
+    commit_file(tree, "calc.py", "def multiply(a, b):\n    return a * b\n", "[SBX-1] multiply")
+    jobs.set_leg(world.conn, seat.job_id or "", 1, pr_url=PR)
+    world.gh.on("pr", "view", reply={"state": "MERGED"})
+    reap.reap(world.reap_deps(), "sbx-1")
+    assert not tree.exists()
+
+
 def test_an_open_pr_is_refused_unless_forced(world: World) -> None:
     seat = ticket_seat(world)
     jobs.set_leg(world.conn, seat.job_id or "", 1, pr_url=PR)

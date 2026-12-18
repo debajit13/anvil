@@ -59,11 +59,41 @@ class RuntimeConfig:
 
 @dataclass(frozen=True)
 class ReviewConfig:
+    enabled: bool = True
     after_ci: bool = True
     max_rounds: int = 3
     model: str = ""
     effort: str = "high"
     timeout: int = 600
+    max_turns: int = 40
+    max_input_tokens: int = 60_000
+    daily_budget: int = 2_000_000
+
+
+@dataclass(frozen=True)
+class MergeConfig:
+    enabled: bool = True
+    strategy: Literal["squash", "merge", "rebase"] = "squash"
+    require_spec: bool = True
+    require_picture: bool = True
+    tolerated_checks: list[str] = field(default_factory=list[str])
+    delete_branch: bool = True
+
+
+@dataclass(frozen=True)
+class PrsConfig:
+    pass_every: int = 300
+    probe_every: int = 60
+    watch_own: bool = False
+    extra: list[str] = field(default_factory=list[str])
+    flake_signatures: list[str] = field(default_factory=lambda: [
+        "The runner has received a shutdown signal",
+        "No space left on device",
+        "Could not resolve host",
+        "ECONNRESET",
+        "The operation was canceled",
+    ])
+    rebuild_flakes: bool = True
 
 
 @dataclass(frozen=True)
@@ -113,6 +143,8 @@ class Config:
     models: ModelsConfig = field(default_factory=ModelsConfig)
     runtime: RuntimeConfig = field(default_factory=RuntimeConfig)
     review: ReviewConfig = field(default_factory=ReviewConfig)
+    merge: MergeConfig = field(default_factory=MergeConfig)
+    prs: PrsConfig = field(default_factory=PrsConfig)
     digest: DigestConfig = field(default_factory=DigestConfig)
     coordinator: CoordinatorConfig = field(default_factory=CoordinatorConfig)
     accounts: AccountsConfig = field(default_factory=AccountsConfig)

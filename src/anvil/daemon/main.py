@@ -13,10 +13,12 @@ from anvil.core import config as configuration
 from anvil.core import db, io, log, paths
 from anvil.core.clock import SystemClock
 from anvil.core.config import Config
-from anvil.daemon import sessions, waits
+from anvil.daemon import reviews, sessions, steward, waits
 from anvil.daemon.supervisor import Loop, Supervisor
 from anvil.events.producers import board, comments, questions, seatcheck
+from anvil.fleet import reap
 from anvil.github.gh import Gh, GhRunner
+from anvil.prs import watch
 from anvil.runtime import claude_tmux
 from anvil.runtime.claude_tmux import TmuxClaudeRuntime
 
@@ -30,6 +32,8 @@ BOARD_EVERY = 30.0
 SEATCHECK_EVERY = 60.0
 WAITS_EVERY = 60.0
 COMMENTS_EVERY = 120.0
+REVIEWS_EVERY = 15.0
+STEWARD_EVERY = 300.0
 
 
 @dataclass(frozen=True)
@@ -54,6 +58,13 @@ def build_loops(parts: Parts) -> list[Loop]:
     if prefixes:
         loops.append(Loop("comments", COMMENTS_EVERY,
                           lambda: comments.collect(conn, parts.gh, prefixes)))
+    prs_deps = watch.Deps(conn, parts.gh, parts.config, teller=runtime)
+    reap_deps = reap.Deps(conn=conn, runtime=runtime, config=parts.config, gh=parts.gh)
+    loops += [
+        Loop("prs", float(parts.config.prs.probe_every), lambda: watch.tick(prs_deps)),
+        Loop("reviews", REVIEWS_EVERY, lambda: reviews.tick(conn)),
+        Loop("steward", STEWARD_EVERY, lambda: steward.tick(reap_deps)),
+    ]
     return loops
 
 

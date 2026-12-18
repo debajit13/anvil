@@ -34,6 +34,14 @@ def facts(current: str | None = OWN, base: str | None = "main") -> Facts:
     'bash -c "git push origin main; echo done"',
     'eval "gh pr merge 4"',
     "/bin/sh -c 'gh pr merge 4'",
+    "gh api -X PUT repos/o/r/pulls/4/merge -f merge_method=squash",
+    "gh api graphql -f query='mutation{mergePullRequest(input:{pullRequestId:\"x\"}){id}}'",
+    "gh api graphql -f query='mutation{enablePullRequestAutoMerge(input:{}){id}}'",
+    "anvil merge https://github.com/o/r/pull/4",
+    "anvil merge on",
+    "anvil pr unhold https://github.com/o/r/pull/4",
+    "anvil review run 3",
+    "anvil review queue https://github.com/o/r/pull/4 --force",
     "gh api -X POST repos/o/r/statuses/abc -f state=success -f context=anvil/claude-review",
     "gh api repos/o/r/statuses/abc -f state=success",
     "gh api --method PUT repos/o/r/pulls/1/reviews/2/dismissals -f message=x",
@@ -60,6 +68,11 @@ def test_refused(command: str) -> None:
     "python -m pytest tests/",
     'bash -c "git push -u origin SBX-1-add-multiply"',
     "sh -c 'echo gh pr merge is refused'",
+    "anvil merge --check https://github.com/o/r/pull/4",
+    "anvil merge status",
+    "anvil pr status",
+    "anvil set self state=pr-open pr_url=https://github.com/o/r/pull/4",
+    "gh api repos/o/r/pulls/4/merge",
 ])
 def test_allowed(command: str) -> None:
     assert decide(command, facts()).allow
@@ -85,3 +98,20 @@ def test_a_worker_with_no_branch_of_its_own_cannot_force_push() -> None:
 def test_segments_strip_assignments_and_prefixes() -> None:
     assert segments("FOO=1 sudo git push origin x && ls -la") == [
         ["git", "push", "origin", "x"], ["ls", "-la"]]
+
+
+def test_a_worker_with_an_open_pr_cannot_open_another() -> None:
+    mine = Facts(own_branch=OWN, base="main", current_branch=lambda _d: OWN,
+                 own_pr="https://github.com/o/r/pull/4")
+    decision = decide("gh pr create --title x --body y", mine)
+    assert not decision.allow
+    assert "pull/4" in decision.reason
+
+
+def test_the_fleet_pr_limit_refuses_a_new_pr() -> None:
+    full = Facts(own_branch=OWN, base="main", current_branch=lambda _d: OWN,
+                 open_prs=lambda: (8, 8))
+    assert "limit is 8" in decide("gh pr create --fill", full).reason
+    room = Facts(own_branch=OWN, base="main", current_branch=lambda _d: OWN,
+                 open_prs=lambda: (7, 8))
+    assert decide("gh pr create --fill", room).allow

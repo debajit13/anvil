@@ -86,13 +86,15 @@ def _leg_states(deps: Deps, legs: list[jobs.Leg]) -> dict[int, str]:
     return states
 
 
-def _check_tree(leg: jobs.Leg) -> str | None:
+def _check_tree(leg: jobs.Leg, state: str | None = None) -> str | None:
     if not leg.created_worktree or not leg.worktree or not Path(leg.worktree).is_dir():
         return None
     tree = Path(leg.worktree)
     dirty = git.dirty_lines(tree)
     if dirty:
         return f"{tree} has uncommitted changes ({len(dirty)} path(s), e.g. {dirty[0].strip()})"
+    if state == "MERGED":
+        return None
     if leg.branch and leg.base:
         if leg.repo_path:
             git.fetch(Path(leg.repo_path), leg.base)
@@ -111,7 +113,7 @@ def reap(deps: Deps, name: str, *, force: bool = False) -> Reaped:
     if still_open and not force:
         raise ReapError(f"{seat.label}: {still_open[0]} is still open (use --force to reap "
                         "anyway; the PR stays open)")
-    problems = [p for leg in legs if (p := _check_tree(leg))]
+    problems = [p for leg in legs if (p := _check_tree(leg, states.get(leg.seq)))]
     if problems:
         raise ReapError(f"{seat.label}: {problems[0]}; nothing was touched")
     removed = _remove(deps, seat, job, legs, states)

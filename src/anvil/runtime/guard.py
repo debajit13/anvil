@@ -18,7 +18,10 @@ STATUS_PATH = re.compile(r"(?:^|/)statuses/|/dismissals\b")
 WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 FIELD_FLAGS = frozenset({"-f", "-F", "--field", "--raw-field", "--input"})
 DEFAULT_BRANCHES = ("main", "master")
-MIGHT_MATTER = re.compile(r"\b(?:git|gh)\b")
+MIGHT_MATTER = re.compile(r"\b(?:git|gh|anvil)\b")
+MERGE_PATH = re.compile(r"(?:^|/)pulls/\d+/merge\b")
+MERGE_MUTATION = re.compile(r"\b(?:mergePullRequest|enablePullRequestAutoMerge)\b")
+ANVIL_READ_ONLY_MERGE = frozenset({"--check", "--dry-run", "status"})
 
 NEVER_MERGE = ("Workers never merge. Push your branch and end with TASK_COMPLETE; Anvil merges "
                "when its policy is met.")
@@ -29,6 +32,8 @@ class Facts:
     own_branch: str | None
     base: str | None
     current_branch: Callable[[str | None], str | None]
+    own_pr: str | None = None
+    open_prs: Callable[[], tuple[int, int]] | None = None
 
     def defaults(self) -> tuple[str, ...]:
         return (self.base,) if self.base else DEFAULT_BRANCHES
@@ -165,17 +170,51 @@ def _api_call(args: list[str]) -> tuple[str, bool, str]:
     return method, writes, path
 
 
-def check_gh(words: list[str]) -> Decision:
+def check_pr_create(facts: Facts) -> Decision:
+    if facts.own_pr:
+        return Decision(False, f"One open pull request per worker: you already opened "
+                               f"{facts.own_pr}. Push more commits to it instead.")
+    if facts.open_prs is not None:
+        count, limit = facts.open_prs()
+        if limit and count >= limit:
+            return Decision(False, f"The fleet already has {count} open pull requests (the "
+                                   f"limit is {limit}). Stop at `pushed` and tell the "
+                                   "coordinator.")
+    return ALLOW
+
+
+def check_gh(words: list[str], facts: Facts | None = None) -> Decision:
     rest = words[1:]
     if rest[:2] == ["pr", "merge"]:
         return Decision(False, NEVER_MERGE)
+    if rest[:2] == ["pr", "create"] and facts is not None:
+        return check_pr_create(facts)
     if rest[:1] != ["api"]:
         return ALLOW
-    method, writes, path = _api_call(rest[1:])
+    return check_api(rest[1:])
+
+
+def check_api(args: list[str]) -> Decision:
+    if any(MERGE_MUTATION.search(part) for part in args):
+        return Decision(False, NEVER_MERGE)
+    method, writes, path = _api_call(args)
     writing = method in WRITE_METHODS or (writes and method == "GET")
+    if writing and MERGE_PATH.search(path):
+        return Decision(False, NEVER_MERGE)
     if writing and STATUS_PATH.search(path):
         return Decision(False, "Setting commit statuses or dismissing reviews is Anvil's job, "
                                "not a worker's: the review status must come from Anvil itself.")
+    return ALLOW
+
+
+def check_anvil(words: list[str]) -> Decision:
+    rest = words[1:]
+    if rest[:1] == ["merge"]:
+        if ANVIL_READ_ONLY_MERGE & set(rest[1:]):
+            return ALLOW
+        return Decision(False, NEVER_MERGE)
+    if rest[:2] in (["pr", "unhold"], ["review", "run"], ["review", "queue"]):
+        return Decision(False, "That is the owner's or anvild's job, not a worker's.")
     return ALLOW
 
 
@@ -185,7 +224,9 @@ def decide(command: str, facts: Facts) -> Decision:
     for words in segments(command):
         program = words[0].rsplit("/", 1)[-1]
         if program == "gh":
-            found = check_gh(words)
+            found = check_gh(words, facts)
+        elif program == "anvil":
+            found = check_anvil(words)
         elif program == "git":
             sub, directory, args = _git_subcommand(words)
             found = check_push(args, directory, facts) if sub == "push" else ALLOW

@@ -13,6 +13,17 @@ class GitError(Exception):
     pass
 
 
+DISPOSABLE = ("__pycache__/", ".pytest_cache/", ".ruff_cache/", ".mypy_cache/", ".DS_Store")
+
+
+def _disposable(line: str) -> bool:
+    if not line.startswith("?? "):
+        return False
+    name = line[3:].strip().strip('"')
+    return any(part in DISPOSABLE or f"{part}/" in DISPOSABLE for part in name.split("/")
+               if part) or name.endswith(".pyc")
+
+
 def _git(cwd: Path, *args: str, timeout: float = FAST) -> proc.Result:
     return proc.run([GIT, "-C", str(cwd), *args], timeout=timeout)
 
@@ -46,7 +57,9 @@ def worktree_add(repo: Path, path: Path, branch: str, start: str) -> None:
 
 
 def worktree_remove(repo: Path, path: Path) -> None:
-    _must(repo, "worktree", "remove", str(path))
+    only_disposable = path.is_dir() and not dirty_lines(path)
+    force = ["--force"] if only_disposable else []
+    _must(repo, "worktree", "remove", *force, str(path))
 
 
 def branch_delete(repo: Path, branch: str) -> None:
@@ -54,7 +67,8 @@ def branch_delete(repo: Path, branch: str) -> None:
 
 
 def dirty_lines(path: Path) -> list[str]:
-    return [line for line in _must(path, "status", "--porcelain").splitlines() if line.strip()]
+    lines = _must(path, "status", "--porcelain").splitlines()
+    return [line for line in lines if line.strip() and not _disposable(line)]
 
 
 def current_branch(path: Path) -> str:
@@ -100,3 +114,25 @@ def grep_files(repo: Path, ref: str, words: list[str], limit: int = 10) -> list[
     prefix = f"{ref}:"
     names = [line.removeprefix(prefix) for line in result.stdout.splitlines()]
     return names[:limit]
+
+
+def fetch_pull(repo: Path, base: str, number: int) -> None:
+    _must(repo, "fetch", "--quiet", "origin", base, f"+refs/pull/{number}/head:"
+          f"refs/anvil/pull/{number}", timeout=NETWORK)
+
+
+def detached_checkout(repo: Path, path: Path, sha: str) -> None:
+    if path.exists():
+        worktree_discard(repo, path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _must(repo, "worktree", "add", "--quiet", "--detach", str(path), sha)
+
+
+def worktree_discard(repo: Path, path: Path) -> None:
+    _git(repo, "worktree", "remove", "--force", str(path))
+    _git(repo, "worktree", "prune")
+
+
+def diff_against(path: Path, base: str, sha: str) -> str:
+    return _must(path, "diff", "--no-color", "--no-ext-diff", f"origin/{base}...{sha}",
+                 timeout=NETWORK)
