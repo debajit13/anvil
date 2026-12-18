@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "tokens": "node --import ./scripts/node-loader.mjs scripts/gen-tokens.mjs",
+    "icons": "node scripts/gen-icons.mjs",
     "check": "node scripts/check-design.mjs && tsc --noEmit",
     "build": "node scripts/check-design.mjs && tsc --noEmit && vite build",
     "dev": "vite",

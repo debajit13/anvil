@@ -299,3 +299,17 @@ def test_the_board_lists_tracked_pull_requests(tmp_path: Path,
 def test_a_board_nobody_opened_yet_is_still_known_as_this_homes(
         board: Board) -> None:
     assert web_cmd.board_is_ours(board.port)
+
+
+def test_the_app_shell_installs_without_the_cookie_and_nothing_else_does(board: Board) -> None:
+    dist = board.dist
+    (dist / "manifest.webmanifest").write_text("{}")
+    status, headers, _ = board.request("GET", "/manifest.webmanifest", signed_in=False)
+    assert (status, headers["content-type"]) == (200, "application/manifest+json")
+    for path in ("/", "/assets/app.js", "/api/board", "/icons/../index.html"):
+        assert board.request("GET", path, signed_in=False)[0] == 401
+
+
+def test_every_public_shell_file_ships_with_the_board() -> None:
+    public = Path(__file__).resolve().parents[1] / "ui" / "public"
+    assert [p for p in sorted(server.APP_SHELL) if not (public / p.lstrip("/")).is_file()] == []

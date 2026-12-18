@@ -27,6 +27,10 @@ MAX_BODY = 64 * 1024
 KEEPALIVE_EVERY = 15.0
 SHUTDOWN_POLL = 0.1
 TERMINAL_LINES = 400
+APP_SHELL = frozenset({
+    "/manifest.webmanifest", "/sw.js", "/offline.html", "/favicon.svg",
+    "/icons/icon-192.png", "/icons/icon-512.png", "/icons/maskable-512.png",
+    "/icons/apple-touch-icon.png"})
 SIGNED_OUT = """<!doctype html><meta charset="utf-8"><title>Anvil</title>
 <body style="font:16px system-ui;margin:3rem;max-width:32rem">
 <h1>Anvil board</h1><p>This browser is not signed in to the board. In a terminal run
@@ -101,6 +105,9 @@ class Handler(BaseHTTPRequestHandler):
         parts = urlsplit(self.path)
         if parts.path == "/open":
             self._open(parse_qs(parts.query).get("code", [""])[0])
+            return
+        if parts.path in APP_SHELL:
+            self._static(parts.path)
             return
         if not self._signed_in():
             if parts.path.startswith("/api/"):

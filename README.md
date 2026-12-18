@@ -60,6 +60,10 @@ writes a starter configuration, installs the `anvild` service and runs `anvil do
 | Stop every worker, keeping their work | `anvil stop-all` |
 | Update Anvil | `anvil update` |
 
+To keep the board in the Dock, open it with `anvil web open` and install it: in Chrome, the install
+icon in the address bar; in Safari, File › Add to Dock. Anvil must be running for it to show
+anything; when it is not, the app says so.
+
 `anvil update` builds the new release beside the old one, switches to it and watches it for 30
 seconds. If a loop fails, the board does not answer or the update is interrupted, it goes back to
 the old release.

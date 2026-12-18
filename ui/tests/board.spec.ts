@@ -99,3 +99,16 @@ test("answering an ask sends it and the board drops it", async ({ page }) => {
   await expect(page.getByRole("status").filter({ hasText: /Answer sent to sbx-/ })).toBeVisible();
   await expect(page.locator("article.ask:not([aria-hidden])")).toHaveCount(before - 1, { timeout: 5000 });
 });
+
+test("the board is an installable app with a page for when anvild is down", async ({ page }) => {
+  await signIn(page, "light", 1440);
+  await page.goto("/");
+  const cdp = await page.context().newCDPSession(page);
+  const { installabilityErrors } = await cdp.send("Page.getInstallabilityErrors");
+  expect(installabilityErrors.filter((e) => e.errorId !== "in-incognito")).toEqual([]);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await page.context().setOffline(true);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Anvil is not running" })).toBeVisible();
+});
