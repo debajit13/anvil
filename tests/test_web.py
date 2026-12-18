@@ -288,7 +288,7 @@ def test_the_board_lists_tracked_pull_requests(tmp_path: Path,
     conn = db.open_db()
     db.migrate(conn)
     facts = pullfacts.pull()
-    pulls.save_facts(conn, facts)
+    pulls.save_facts(conn, facts, by_pass=True)
     reviews.queue(conn, facts.url, facts.head_sha)
     shown = views.board(conn, configuration.Config())
     assert [p["number"] for p in shown["pulls"]] == [7]

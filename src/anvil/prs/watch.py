@@ -289,7 +289,7 @@ def pass_one(deps: Deps, url: str) -> Report:
     except pr_facts.FactsError as failure:
         report.error = str(failure)
         return report
-    pulls.save_facts(deps.conn, facts)
+    pulls.save_facts(deps.conn, facts, by_pass=True)
     report.new = report_new(deps.conn, facts)
     if facts.state != "OPEN":
         if not merged_by_us(deps.conn, facts):

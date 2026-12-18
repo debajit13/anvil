@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -246,6 +247,19 @@ def test_a_review_that_just_ended_brings_the_next_pass_forward(world: World) -> 
     reviews.mark(world.conn, row.id, verdict="pass", ended_at=ended)
     assert len(watch.tick(deps)) == 1
     assert watch.tick(deps) == []
+
+
+def test_looking_at_a_pr_by_hand_does_not_postpone_its_next_pass(world: World) -> None:
+    facts = on_sandbox(checks=(ci(),))
+    deps = Fixture(world, facts).deps()
+    watch.tick(deps)
+    before = pulls.get(world.conn, URL)
+    pulls.save_facts(world.conn, facts, by_pass=False, now=clock.utc_now() + timedelta(minutes=4))
+    after = pulls.get(world.conn, URL)
+    assert before is not None
+    assert after is not None
+    assert after.read_at == before.read_at
+    assert after.checked_at != before.checked_at
 
 
 def test_config_has_watch_defaults() -> None:

@@ -63,13 +63,16 @@ def track(conn: sqlite3.Connection, url: str, source: str) -> None:
                      (ref.url, ref.repo, ref.number, source, at, at))
 
 
-def save_facts(conn: sqlite3.Connection, facts: PullFacts, *, now: datetime | None = None) -> None:
+def save_facts(conn: sqlite3.Connection, facts: PullFacts, *, by_pass: bool,
+               now: datetime | None = None) -> None:
     at = clock.stamp(now)
     track(conn, facts.url, "leg")
     with db.transaction(conn):
-        conn.execute("UPDATE pulls SET head_sha = ?, state = ?, facts = ?, read_at = ?, "
+        conn.execute("UPDATE pulls SET head_sha = ?, state = ?, facts = ?, "
+                     "read_at = COALESCE(?, read_at), "
                      "checked_at = ?, updated_at = ? WHERE url = ?",
-                     (facts.head_sha, facts.state, facts.to_json(), at, at, at, facts.url))
+                     (facts.head_sha, facts.state, facts.to_json(),
+                      at if by_pass else None, at, at, facts.url))
 
 
 def save_probe(conn: sqlite3.Connection, url: str, etag: str) -> None:
