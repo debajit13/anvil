@@ -195,3 +195,17 @@ def test_a_board_from_another_home_is_named(home: Path) -> None:
                            board_up=lambda _port: True, board_ours=lambda _port: False)
     board = named(doctor.check_web(other))["board"]
     assert (board.level, "another Anvil home" in board.detail) == ("fail", True)
+
+
+def test_resolve_falls_back_to_a_local_branch(tmp_path: Path) -> None:
+    source = tmp_path / "src"
+    source.mkdir()
+    steps_ = update.Steps(say=lambda _line: None)
+    for argv in (["git", "init", "-q", "-b", "main"], ["git", "commit", "-q", "--allow-empty",
+                                                       "-m", "one"]):
+        proc.run(["git", "-C", str(source), "-c", "user.name=t", "-c", "user.email=t@t",
+                  *argv[1:]], timeout=30)
+    head = proc.run(["git", "-C", str(source), "rev-parse", "HEAD"], timeout=30).stdout.strip()
+    assert update.resolve(str(source), "main", steps_) == head
+    with pytest.raises(update.UpdateError):
+        update.resolve(str(source), "nope", steps_)

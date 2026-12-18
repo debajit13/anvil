@@ -75,11 +75,16 @@ def _ok(result: proc.Result, what: str) -> proc.Result:
 
 
 def resolve(source: str, ref: str, steps: Steps) -> str:
-    _ok(steps.run(["git", "-C", source, "fetch", "--quiet", "origin"], timeout=GIT_TIMEOUT),
-        "git fetch")
-    found = _ok(steps.run(["git", "-C", source, "rev-parse", f"origin/{ref}"],
-                          timeout=GIT_TIMEOUT), "git rev-parse")
-    return found.stdout.strip()
+    remotes = steps.run(["git", "-C", source, "remote"], timeout=GIT_TIMEOUT)
+    if "origin" in remotes.stdout.split():
+        _ok(steps.run(["git", "-C", source, "fetch", "--quiet", "origin"], timeout=GIT_TIMEOUT),
+            "git fetch")
+    for name in (f"origin/{ref}", ref):
+        found = steps.run(["git", "-C", source, "rev-parse", "--verify", "--quiet",
+                           f"{name}^{{commit}}"], timeout=GIT_TIMEOUT)
+        if found.ok and found.stdout.strip():
+            return found.stdout.strip()
+    raise UpdateError(f"no branch {ref} in {source}")
 
 
 def build(source: str, sha: str, steps: Steps, *, tests: bool, ui: bool) -> Path:
