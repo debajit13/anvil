@@ -141,6 +141,7 @@ def _supervise(*, once: bool) -> int:
     finally:
         if board_server is not None:
             board_server.stop()
+        accounts.abandon_probes(accounts.Deps(parts.conn, parts.config, parts.runtime))
         parts.conn.close()
     return 0
 

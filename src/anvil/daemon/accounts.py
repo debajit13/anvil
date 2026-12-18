@@ -160,6 +160,15 @@ def start_probes(deps: Deps, now: datetime) -> list[str]:
     return started
 
 
+def abandon_probes(deps: Deps) -> list[str]:
+    left = sorted(_probe_ids(deps.conn))
+    for probe_uuid in left:
+        deps.runtime.stop(probe_uuid)
+    with db.transaction(deps.conn):
+        deps.conn.execute("DELETE FROM account_probes")
+    return left
+
+
 POOL_OPTIONS = ("Keep Anvil's cap and carry on", "Stop new workers until the week resets",
                 "Ignore the pace this week")
 
