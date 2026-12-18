@@ -5,10 +5,12 @@ import os
 import signal
 import sqlite3
 import sys
+import threading
 from collections.abc import Sequence
 from dataclasses import dataclass
 from types import FrameType
 
+from anvil.asks import store as asks
 from anvil.core import config as configuration
 from anvil.core import db, io, log, paths
 from anvil.core.clock import SystemClock
@@ -21,6 +23,7 @@ from anvil.github.gh import Gh, GhRunner
 from anvil.prs import watch
 from anvil.runtime import claude_tmux
 from anvil.runtime.claude_tmux import TmuxClaudeRuntime
+from anvil.web import server as web
 
 ALREADY_RUNNING = 3
 LOCK_NAME = "anvild.lock"
@@ -49,7 +52,9 @@ def build_loops(parts: Parts) -> list[Loop]:
     prefixes = parts.config.issues.prefixes
     loops = [
         Loop("sessions", SESSIONS_EVERY, lambda: sessions.tick(conn, runtime)),
-        Loop("questions", QUESTIONS_EVERY, lambda: questions.collect(conn)),
+        Loop("questions", QUESTIONS_EVERY, lambda: questions.collect(
+            conn, file_ask=lambda fields: asks.file_question(conn, fields),
+            close_ask=lambda key: asks.close_by_key(conn, key))),
         Loop("board", BOARD_EVERY, lambda: (board.flips(conn), board.ledger(conn))),
         Loop("seatcheck", SEATCHECK_EVERY,
              lambda: (seatcheck.broken(conn, runtime), seatcheck.unsent(conn, runtime))),
@@ -90,10 +95,29 @@ def run(*, once: bool = False) -> int:
         return ALREADY_RUNNING
 
 
+def start_board(config: Config) -> web.BoardServer | None:
+    if not config.web.enabled:
+        return None
+
+    def controls(conn: sqlite3.Connection) -> TmuxClaudeRuntime:
+        return claude_tmux.build(config.runtime, conn, SystemClock())
+
+    site = web.Site(config=config, port=config.web.port, dist=paths.ui_dist(),
+                    connect=web.connect_default, controls=controls, gh=Gh(),
+                    stopping=threading.Event())
+    try:
+        return web.BoardServer(site).start()
+    except OSError as problem:
+        log.get_logger("anvild").warning("board not started on port %s: %s",
+                                         config.web.port, problem)
+        return None
+
+
 def _supervise(*, once: bool) -> int:
     parts = _parts()
     supervisor = Supervisor(conn=parts.conn, loops=build_loops(parts), clock=SystemClock(),
                             log=log.get_logger("anvild"))
+    board_server = None if once else start_board(parts.config)
 
     def stop(_signum: int, _frame: FrameType | None) -> None:
         supervisor.stopping.set()
@@ -106,6 +130,8 @@ def _supervise(*, once: bool) -> int:
         else:
             supervisor.run_forever()
     finally:
+        if board_server is not None:
+            board_server.stop()
         parts.conn.close()
     return 0
 

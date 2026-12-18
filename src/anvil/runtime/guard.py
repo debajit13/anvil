@@ -48,6 +48,23 @@ class Decision:
 ALLOW = Decision(True)
 
 
+REDIRECT_ALONE = re.compile(r"^\d*(?:>>?|<|&>)$")
+REDIRECT_JOINED = re.compile(r"^\d*(?:>>?|<|&>)\S+$")
+
+
+def _without_redirects(words: list[str]) -> list[str]:
+    kept: list[str] = []
+    target_next = False
+    for word in words:
+        if target_next:
+            target_next = False
+        elif REDIRECT_ALONE.match(word):
+            target_next = True
+        elif not REDIRECT_JOINED.match(word):
+            kept.append(word)
+    return kept
+
+
 def _words(piece: str) -> list[str]:
     try:
         words = shlex.split(piece, comments=True)
@@ -55,7 +72,7 @@ def _words(piece: str) -> list[str]:
         words = [word.strip("'\"") for word in piece.split()]
     while words and (ASSIGNMENT.match(words[0]) or words[0] in PREFIX_WORDS):
         words = words[1:]
-    return [word for word in words if word]
+    return _without_redirects([word for word in words if word])
 
 
 def _inner_script(words: list[str]) -> str | None:

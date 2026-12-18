@@ -97,6 +97,13 @@ class PrsConfig:
 
 
 @dataclass(frozen=True)
+class WebConfig:
+    enabled: bool = True
+    port: int = 7317
+    stream_poll: float = 1.0
+
+
+@dataclass(frozen=True)
 class DigestConfig:
     interval: int = 600
     max_rows: int = 60
@@ -145,6 +152,7 @@ class Config:
     review: ReviewConfig = field(default_factory=ReviewConfig)
     merge: MergeConfig = field(default_factory=MergeConfig)
     prs: PrsConfig = field(default_factory=PrsConfig)
+    web: WebConfig = field(default_factory=WebConfig)
     digest: DigestConfig = field(default_factory=DigestConfig)
     coordinator: CoordinatorConfig = field(default_factory=CoordinatorConfig)
     accounts: AccountsConfig = field(default_factory=AccountsConfig)

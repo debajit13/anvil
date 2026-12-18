@@ -162,6 +162,9 @@ class TmuxClaudeRuntime:
         raw = self.tmux.capture(uuid, styles=False)
         return raw or ""
 
+    def interrupt(self, uuid: str) -> bool:
+        return self.tmux.send_keys(uuid, "Escape")
+
 
 def _names_dir(dialog_text: str, launch_dir: Path) -> bool:
     wanted = {str(launch_dir), str(launch_dir.resolve())}

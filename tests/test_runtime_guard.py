@@ -45,6 +45,8 @@ def facts(current: str | None = OWN, base: str | None = "main") -> Facts:
     "gh api -X POST repos/o/r/statuses/abc -f state=success -f context=anvil/claude-review",
     "gh api repos/o/r/statuses/abc -f state=success",
     "gh api --method PUT repos/o/r/pulls/1/reviews/2/dismissals -f message=x",
+    "git push --force origin other-branch 2>&1",
+    "git push origin main > /dev/null",
 ])
 def test_refused(command: str) -> None:
     decision = decide(command, facts())
@@ -73,6 +75,10 @@ def test_refused(command: str) -> None:
     "anvil pr status",
     "anvil set self state=pr-open pr_url=https://github.com/o/r/pull/4",
     "gh api repos/o/r/pulls/4/merge",
+    "git push --force-with-lease origin SBX-1-add-multiply 2>&1",
+    "git push --force-with-lease origin SBX-1-add-multiply 2>&1 | tail -3",
+    "git push -f origin SBX-1-add-multiply > /tmp/push.log 2>/dev/null",
+    "git push origin SBX-1-add-multiply &>/dev/null",
 ])
 def test_allowed(command: str) -> None:
     assert decide(command, facts()).allow

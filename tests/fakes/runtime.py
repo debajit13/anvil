@@ -3,7 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from anvil.runtime.base import Session
 from anvil.runtime.deliver import Delivery, Mode
+from anvil.runtime.launch import LaunchSpec
 from anvil.runtime.status import Status, Verdict
 from anvil.runtime.transcript import ApiStop
 
@@ -28,6 +30,7 @@ class FakeRuntime:
     typed: list[tuple[str, str, Mode]] = field(default_factory=list[tuple[str, str, Mode]])
     flushes: int = 0
     stopped: list[str] = field(default_factory=list[str])
+    interrupted: list[str] = field(default_factory=list[str])
 
     def worker(self, uuid: str) -> FakeWorker:
         return self.workers.setdefault(uuid, FakeWorker())
@@ -57,6 +60,19 @@ class FakeRuntime:
 
     def pane_text(self, uuid: str) -> str:
         return self.worker(uuid).pane
+
+    def start(self, spec: LaunchSpec) -> Session:
+        raise AssertionError(f"the fake runtime does not start workers ({spec.uuid})")
+
+    def sessions(self) -> list[str]:
+        return [uuid for uuid, worker in self.workers.items() if worker.status != "gone"]
+
+    def attach_command(self, uuid: str, read_only: bool) -> list[str]:
+        return ["tmux", "attach", "-t", uuid] + (["-r"] if read_only else [])
+
+    def interrupt(self, uuid: str) -> bool:
+        self.interrupted.append(uuid)
+        return True
 
     def deliver(self, uuid: str, text: str, sender: str | None, mode: Mode,
                 timeout: float = 300.0) -> Delivery:
