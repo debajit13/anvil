@@ -14,6 +14,7 @@ from anvil.events import store as events
 from anvil.fleet import accounts
 from anvil.fleet.accounts import Profile, Reading
 from anvil.fleet.spawn import worker_env
+from anvil.runtime import hooks
 from anvil.runtime.base import BootError, Session
 from anvil.runtime.launch import LaunchSpec
 
@@ -87,13 +88,22 @@ def collect_seats(deps: Deps, now: datetime) -> list[str]:
     return recorded
 
 
-def _finish(deps: Deps, name: str, probe_uuid: str, reading: Reading) -> None:
-    before = accounts.latest(deps.conn, name)
-    accounts.record(deps.conn, reading)
+def _drop_probe(deps: Deps, name: str, probe_uuid: str) -> None:
     deps.runtime.stop(probe_uuid)
     with db.transaction(deps.conn):
         deps.conn.execute("DELETE FROM account_probes WHERE profile = ?", (name,))
         deps.conn.execute("DELETE FROM seat_readings WHERE session_id = ?", (probe_uuid,))
+
+
+def _read_since(deps: Deps, probe: sqlite3.Row) -> bool:
+    latest = accounts.latest(deps.conn, probe["profile"])
+    return latest is not None and latest.state == "ok" and latest.at >= probe["started_at"]
+
+
+def _finish(deps: Deps, name: str, probe_uuid: str, reading: Reading) -> None:
+    before = accounts.latest(deps.conn, name)
+    accounts.record(deps.conn, reading)
+    _drop_probe(deps, name, probe_uuid)
     if reading.state != "ok" and (before is None or before.state != reading.state):
         events.add(deps.conn, SOURCE, f"account.{reading.state}", name,
                    f"Account profile {name} is {reading.state.replace('_', ' ')}: Anvil will "
@@ -122,6 +132,9 @@ def finish_probes(deps: Deps, now: datetime) -> list[str]:
         elif now - clock.parse(probe["started_at"]) > timeout:
             pane = deps.runtime.pane_text(probe_uuid)
             state = "logged_out" if LOGGED_OUT.search(pane) else "unreadable"
+            if state == "unreadable" and _read_since(deps, probe):
+                _drop_probe(deps, name, probe_uuid)
+                continue
             if state == "unreadable" and probe["attempt"] < PROBE_ATTEMPTS:
                 _retry_probe(deps, probe, now)
                 continue
@@ -143,7 +156,7 @@ def _launch_probe(deps: Deps, profile: Profile, now: datetime, *, attempt: int =
     runtime = deps.config.runtime
     spec = LaunchSpec(uuid=probe_uuid, model=deps.config.models.small, effort="",
                       launch_dir=paths.launch_dir(),
-                      settings_path=accounts.write_worker_settings(deps.config),
+                      settings_path=hooks.write_probe_settings(),
                       claude_bin=runtime.claude_bin, config_dir=profile.config_dir,
                       env=worker_env(paths.anvil_home()))
     with db.transaction(deps.conn):

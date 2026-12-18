@@ -57,6 +57,10 @@ def hooks_dir() -> Path:
     return anvil_home() / "hooks"
 
 
+def probe_settings() -> Path:
+    return hooks_settings().with_name("probe-settings.json")
+
+
 def hooks_settings() -> Path:
     return hooks_dir() / "settings.json"
 

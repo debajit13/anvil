@@ -17,6 +17,7 @@ EVENTS = ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Noti
 TOOL_EVENTS = frozenset({"PreToolUse", "PostToolUse"})
 HOOK_MODULE = "anvil.runtime.hook"
 STATUSLINE_MODULE = "anvil.runtime.statusline"
+PROBE_REFRESH_SECONDS = 5
 
 
 @dataclass(frozen=True)
@@ -84,6 +85,13 @@ def write_settings(target: Path | None = None, python: str | None = None, *,
     document = settings_document(python, skip_instructions=skip_instructions)
     io.atomic_write(destination, json.dumps(document, indent=2) + "\n")
     return destination
+
+
+def write_probe_settings() -> Path:
+    document = settings_document()
+    document["statusLine"]["refreshInterval"] = PROBE_REFRESH_SECONDS
+    io.atomic_write(paths.probe_settings(), json.dumps(document, indent=2) + "\n")
+    return paths.probe_settings()
 
 
 def events_for(conn: sqlite3.Connection, session_id: str, *, after_id: int = 0,
