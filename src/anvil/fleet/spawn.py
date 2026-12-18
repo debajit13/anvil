@@ -16,7 +16,7 @@ from anvil.briefs.document import BriefDocument, parse
 from anvil.briefs.issues import Issue, IssueRef
 from anvil.core import db, io, paths
 from anvil.core.config import Config, RepoConfig
-from anvil.fleet import git, jobs, ledger, neighbours, seats
+from anvil.fleet import accounts, git, jobs, ledger, neighbours, seats
 from anvil.github.gh import GhRunner
 from anvil.runtime import hooks
 from anvil.runtime.base import BootError, Session
@@ -64,6 +64,7 @@ class Request:
     resume_job: str | None = None
     fork: str | None = None
     pr_authorized: bool = False
+    account: str | None = None
 
 
 @dataclass(frozen=True)
@@ -74,6 +75,7 @@ class Spawned:
     findings: tuple[rules.Finding, ...]
     verdict: verdict.BriefVerdict | None
     model_why: str
+    account_why: str = ""
 
 
 @dataclass
@@ -101,6 +103,9 @@ class Plan:
     created_worktree: bool = False
     behind: int | None = None
     reading: bool = False
+    account: str | None = None
+    config_dir: str | None = None
+    account_why: str = ""
 
     @property
     def key(self) -> str | None:
@@ -173,6 +178,7 @@ def _spawn(deps: Deps, request: Request) -> Spawned:
     with io.file_lock(paths.locks_dir() / SPAWN_LOCK):
         step_hold(deps, plan)
         step_capacity(deps, plan)
+        step_account(deps, plan)
         step_brief(deps, plan)
         step_models(deps, plan)
         undo = Undo()
@@ -300,6 +306,31 @@ def step_capacity(deps: Deps, plan: Plan) -> None:
     if live >= deps.config.workers.max_live:
         raise SpawnRefused("capacity", f"{live} live seats, the limit is "
                                        f"{deps.config.workers.max_live}")
+    held = accounts.gate(deps.conn, named=plan.request.account is not None,
+                         resuming=plan.request.resume_job is not None)
+    if held:
+        raise SpawnRefused("capacity", f"{held}; name an --account to start one anyway")
+
+
+def step_account(deps: Deps, plan: Plan) -> None:
+    source = plan.fork_source
+    if source is not None:
+        plan.account, plan.config_dir = source.account, source.config_dir
+        plan.account_why = f"{source.account or accounts.DEFAULT}: the fork's source profile"
+        return
+    config = deps.config.accounts
+    if plan.request.account:
+        try:
+            chosen = accounts.profile_named(config, plan.request.account)
+        except accounts.AccountError as unknown:
+            raise SpawnRefused("account", str(unknown)) from unknown
+        plan.account_why = f"{chosen.name}: named with --account"
+    else:
+        picked = accounts.pick(accounts.standings(deps.conn, config), "worker", config)
+        if picked.profile is None:
+            raise SpawnRefused("account", picked.why)
+        chosen, plan.account_why = picked.profile, picked.why
+    plan.account, plan.config_dir = chosen.name, chosen.config_dir
 
 
 def _raw_brief(deps: Deps, plan: Plan) -> str:
@@ -560,7 +591,8 @@ def _record_launch(deps: Deps, plan: Plan, uuid: str, *, dispatch_path: Path, sh
         try:
             seats.create(conn, uuid=uuid, label=plan.label, workdir=str(plan.workdir),
                          model=plan.model, effort=plan.effort, brief_path=str(dispatch_path),
-                         brief_sha=sha, placement=placement)
+                         brief_sha=sha, placement=placement, account=plan.account,
+                         config_dir=plan.config_dir)
         except seats.SeatError as clash:
             raise SpawnRefused("launch", str(clash)) from clash
     fresh_job = plan.job is None
@@ -595,6 +627,7 @@ def step_launch(deps: Deps, plan: Plan, uuid: str, *, dispatch_path: Path, sha: 
         settings_path=hooks.write_settings(), claude_bin=runtime_config.claude_bin,
         compact_window=runtime_config.compact_window, env=worker_env(paths.anvil_home()),
         fork_from=plan.fork_source.uuid if plan.fork_source else None,
+        config_dir=plan.config_dir,
         boot_timeout=float(runtime_config.fork_boot_timeout) if plan.fork_source else None)
     undo.push(lambda: deps.runtime.stop(uuid))
     try:
@@ -609,7 +642,7 @@ def step_launch(deps: Deps, plan: Plan, uuid: str, *, dispatch_path: Path, sha: 
     undo.steps.clear()
     _mark_ticket(deps, plan, uuid)
     return Spawned(seats.get(deps.conn, uuid), dispatch_path, sent, tuple(plan.findings),
-                   plan.brief_verdict, plan.model_why)
+                   plan.brief_verdict, plan.model_why, plan.account_why)
 
 
 def _mark_ticket(deps: Deps, plan: Plan, uuid: str) -> None:

@@ -15,7 +15,7 @@ from anvil.asks import store as asks
 from anvil.core import clock, db, io, paths
 from anvil.core import config as configuration
 from anvil.events import store as events
-from anvil.fleet import seats
+from anvil.fleet import accounts, seats
 from anvil.prs import store as pulls
 from anvil.review import store as reviews
 from anvil.web import auth, server
@@ -40,13 +40,17 @@ ASKS = (
 )
 
 
+FIXTURE_CONFIG = configuration.Config(accounts=configuration.AccountsConfig(
+    profiles=["default", "work", "spare"], reserve=["spare"]))
+
+
 def populate(conn: sqlite3.Connection, runtime: FakeRuntime) -> None:
     made: list[seats.Seat] = []
     for index in range(10):
         label = f"sbx-{11 + index}"
         seat = seats.create(conn, uuid=f"uuid-{label}", label=label, workdir="/tmp",
                             model="opus" if index % 3 else "sonnet", effort="high",
-                            brief_path="/b", brief_sha="s", account=f"acct-{index % 2 + 1}",
+                            brief_path="/b", brief_sha="s", account=("default", "work")[index % 2],
                             placement={"ticket": TICKETS[index], "repo": "debajit13/anvil-sandbox",
                                        "branch": f"{TICKETS[index]}-work"})
         conn.execute("UPDATE seats SET state = ?, live_status = ?, note = ?, pr_url = ? "
@@ -80,6 +84,13 @@ def populate(conn: sqlite3.Connection, runtime: FakeRuntime) -> None:
     for loop in ("sessions", "questions", "board", "prs", "reviews", "steward"):
         conn.execute("INSERT INTO heartbeats (loop, at, ok, failures, ticks) "
                      "VALUES (?, ?, 1, 0, 40)", (loop, clock.stamp()))
+    week = clock.stamp(clock.utc_now() + timedelta(hours=52))
+    for name, five, weekly in (("default", 34.0, 48.0), ("work", 12.0, 91.0)):
+        accounts.record(conn, accounts.Reading(name, clock.stamp(), "ok", "seat", five, None,
+                                               weekly, week))
+    accounts.record(conn, accounts.Reading("spare", clock.stamp(), "logged_out", "probe"))
+    accounts.save_pool(conn, accounts.Pool("lean", 1.2, 1.5, 6, 8, "burn 1.50%/h against a "
+                                           "pace of 1.20%/h: at most 6 live workers"))
     for kind in ("daemon.started", "pr.merged", "seat.question", "review.posted"):
         events.add(conn, "fixture", kind, kind, f"{kind}: a fixture event for the page tests")
 
@@ -98,7 +109,7 @@ def main() -> None:
     populate(conn, runtime)
     conn.close()
     stopping = threading.Event()
-    site = server.Site(config=configuration.Config(), port=args.port, dist=args.dist,
+    site = server.Site(config=FIXTURE_CONFIG, port=args.port, dist=args.dist,
                        connect=db.open_db, controls=lambda _conn: runtime, gh=FakeGh(),
                        stopping=stopping)
     board = server.BoardServer(site).start()

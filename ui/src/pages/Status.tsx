@@ -1,5 +1,5 @@
 import type { Account, Board } from "../api";
-import { Icon, PageHeader, clock, relative } from "../components/common";
+import { Icon, PageHeader, clock, relative, until } from "../components/common";
 
 const HIGH = 0.8;
 
@@ -33,7 +33,8 @@ function AccountCard({ account, now }: { account: Account; now: string }) {
       <Bar label="7 days" share={account.seven_day} />
       <p className="text-body-m text-on-srf-v">
         {account.seats} {account.seats === 1 ? "worker" : "workers"}
-        {account.resets_at ? ` · resets ${relative(account.resets_at, now).replace(" ago", "")}` : ""}
+        {account.resets_at ? ` · week resets ${until(account.resets_at, now)}` : ""}
+        {account.read_at ? ` · read ${relative(account.read_at, now)}` : ""}
       </p>
     </article>
   );

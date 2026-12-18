@@ -321,6 +321,17 @@ export function relative(stamp: string | null, now: string): string {
   return `${Math.round(seconds / 86400)} d ago`;
 }
 
+export function until(stamp: string, now: string): string {
+  const minutes = Math.max(0, (Date.parse(stamp) - Date.parse(now)) / 60000);
+  if (minutes < 1) return "now";
+  if (minutes < 60) return `in ${Math.round(minutes)} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `in ${hours} h`;
+  const days = Math.floor(hours / 24);
+  const rest = hours % 24;
+  return rest ? `in ${days} d ${rest} h` : `in ${days} d`;
+}
+
 export function clock(stamp: string): string {
   return new Date(stamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }

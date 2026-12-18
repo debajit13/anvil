@@ -125,6 +125,17 @@ class CoordinatorConfig:
 @dataclass(frozen=True)
 class AccountsConfig:
     profiles: list[str] = field(default_factory=lambda: ["default"])
+    dirs: dict[str, str] = field(default_factory=dict[str, str])
+    coordinators_only: list[str] = field(default_factory=list[str])
+    reserve: list[str] = field(default_factory=list[str])
+    coordinator: str = ""
+    read_every: int = 300
+    cache_minutes: int = 15
+    weekly_line: float = 95.0
+    five_hour_line: float = 60.0
+    weekly_prefer: float = 90.0
+    probe: bool = True
+    probe_timeout: int = 60
 
 
 @dataclass(frozen=True)

@@ -9,9 +9,10 @@ from typing import Any
 from anvil.asks import store as asks_store
 from anvil.asks.store import Ask
 from anvil.core import clock, switches
-from anvil.core.config import Config
+from anvil.core.config import AccountsConfig, Config
 from anvil.daemon.supervisor import Heartbeat, heartbeats
 from anvil.events import store as events
+from anvil.fleet import accounts
 from anvil.fleet import seats as seats_store
 from anvil.fleet.seats import Seat
 from anvil.github.facts import PullFacts
@@ -129,10 +130,45 @@ def heartbeat_row(beat: Heartbeat, now: datetime) -> dict[str, Any]:
             "stale": stale}
 
 
+def account_verdict(standing: accounts.Standing, config: AccountsConfig) -> str:
+    reading = standing.reading
+    if reading is None:
+        return "unread"
+    if reading.state != "ok":
+        return reading.state.replace("_", " ")
+    weekly, five = reading.seven_day_pct or 0.0, reading.five_hour_pct or 0.0
+    if weekly >= config.weekly_line or five >= config.five_hour_line:
+        return "resting"
+    return "lean" if weekly > config.weekly_prefer else "ok"
+
+
+def _share(value: float | None) -> float | None:
+    return None if value is None else round(value / 100, 4)
+
+
+def account_card(standing: accounts.Standing, config: AccountsConfig) -> dict[str, Any]:
+    reading = standing.reading
+    return {"name": standing.profile.name,
+            "five_hour": _share(reading.five_hour_pct if reading else None),
+            "seven_day": _share(reading.seven_day_pct if reading else None),
+            "resets_at": reading.seven_day_resets if reading else None,
+            "read_at": reading.at if reading else None,
+            "verdict": account_verdict(standing, config), "seats": standing.live}
+
+
+def pool_card(pool: accounts.Pool | None) -> dict[str, Any] | None:
+    if pool is None:
+        return None
+    return {"verdict": pool.verdict, "detail": pool.detail, "cap": pool.cap}
+
+
 def compose(*, seats: list[Seat], asks: list[Ask], pulls: list[PullView],
             merged_today: list[dict[str, Any]], beats: list[Heartbeat],
             recent: list[dict[str, Any]], merge_on: bool, version: int,
-            now: datetime, last_answer: str | None, started_at: str | None) -> dict[str, Any]:
+            now: datetime, last_answer: str | None, started_at: str | None,
+            standings: list[accounts.Standing] | None = None, pool: accounts.Pool | None = None,
+            accounts_config: AccountsConfig | None = None) -> dict[str, Any]:
+    settings = accounts_config or AccountsConfig()
     asking = frozenset(a.seat for a in asks if a.seat)
     labels = {s.uuid: s.label for s in seats}
     cards = [seat_card(s, asking) for s in seats]
@@ -144,7 +180,8 @@ def compose(*, seats: list[Seat], asks: list[Ask], pulls: list[PullView],
         "asks": [ask_card(a, labels) for a in asks],
         "pulls": open_pulls, "merged_today": merged_today,
         "heartbeats": health, "events_recent": recent,
-        "accounts": [], "pool": None,
+        "accounts": [account_card(s, settings) for s in standings or []],
+        "pool": pool_card(pool),
         "merge_on": merge_on, "last_answer_at": last_answer, "anvild_started_at": started_at,
         "badges": {"asks": len(asks),
                    "workers_failed": any(c["chip"] == "failed" for c in cards),
@@ -210,4 +247,6 @@ def board(conn: sqlite3.Connection, config: Config, now: datetime | None = None)
         beats=heartbeats(conn), recent=_recent(conn, moment),
         merge_on=config.merge.enabled and switches.is_on(conn, switches.MERGE),
         version=version(conn), now=moment, last_answer=asks_store.last_answered_at(conn),
-        started_at=_started(conn))
+        started_at=_started(conn),
+        standings=accounts.standings(conn, config.accounts, moment),
+        pool=accounts.last_pool(conn), accounts_config=config.accounts)

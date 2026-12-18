@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from anvil.core import db, paths
-from anvil.core.config import Config, CoordinatorConfig
+from anvil.core import clock, db, paths
+from anvil.core.config import AccountsConfig, Config, CoordinatorConfig
 from anvil.events import wait
+from anvil.fleet import accounts
 from anvil.handoff import coordinator
 from anvil.handoff.coordinator import SESSION, Assets, CoordinatorError
 from anvil.runtime.base import BootError
@@ -118,3 +120,22 @@ def test_a_failed_boot_puts_the_old_coordinator_back(
         coordinator.restart(conn, runtime, CONFIG, ASSETS, NOTES)
     assert SESSION in tmux.panes
     assert coordinator.current(conn) == coordinator.find(conn, old.uuid)
+
+
+def test_the_coordinator_starts_on_the_picked_profile(
+        conn: sqlite3.Connection, runtime: TmuxClaudeRuntime, tmux: FakeTmux) -> None:
+    profiles = AccountsConfig(profiles=["default", "spare"], dirs={"spare": "/p/spare"},
+                              reserve=["spare"])
+    accounts.record(conn, accounts.Reading("default", clock.stamp(), "ok", "seat", 10, None, 97,
+                                           None))
+    made = coordinator.start(conn, runtime, replace(CONFIG, accounts=profiles), ASSETS)
+    command = tmux.commands[SESSION]
+    assert "CLAUDE_CONFIG_DIR=/p/spare" in command
+    row = conn.execute("SELECT account FROM coordinators WHERE uuid = ?", (made.uuid,)).fetchone()
+    assert row["account"] == "spare"
+
+
+def test_a_default_profile_coordinator_drops_an_inherited_config_dir(
+        conn: sqlite3.Connection, runtime: TmuxClaudeRuntime, tmux: FakeTmux) -> None:
+    coordinator.start(conn, runtime, CONFIG, ASSETS)
+    assert "-u CLAUDE_CONFIG_DIR" in tmux.commands[SESSION]

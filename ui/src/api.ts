@@ -96,6 +96,7 @@ export interface Account {
   five_hour: number | null;
   seven_day: number | null;
   resets_at: string | null;
+  read_at: string | null;
   verdict: string;
   seats: number;
 }
@@ -110,7 +111,7 @@ export interface Board {
   heartbeats: Heartbeat[];
   events_recent: BoardEvent[];
   accounts: Account[];
-  pool: { verdict: string; detail: string } | null;
+  pool: { verdict: string; detail: string; cap: number | null } | null;
   merge_on: boolean;
   last_answer_at: string | null;
   anvild_started_at: string | null;
