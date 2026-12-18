@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from anvil.core import switches
+from anvil.core import clock, switches
 from anvil.core.config import Config, MergeConfig, ReviewConfig
 from anvil.events import store as events
 from anvil.fleet import jobs, seats
@@ -233,6 +233,19 @@ def test_tick_probes_between_passes_and_reads_when_the_etag_changes(world: World
     assert watch.tick(deps) == []
     world.gh.on("api", "-i", reply='HTTP/2.0 200 OK\nEtag: "two"\n\n{}')
     assert len(watch.tick(deps)) == 1
+
+
+def test_a_review_that_just_ended_brings_the_next_pass_forward(world: World) -> None:
+    fixture = Fixture(world, on_sandbox(checks=(ci(),)))
+    deps = fixture.deps()
+    world.gh.on("api", "-i", reply='HTTP/2.0 304 Not Modified\nEtag: "one"\n\n')
+    assert len(watch.tick(deps)) == 1
+    assert watch.tick(deps) == []
+    row = reviews.of_url(world.conn, URL)[0]
+    ended = clock.stamp(clock.utc_now())
+    reviews.mark(world.conn, row.id, verdict="pass", ended_at=ended)
+    assert len(watch.tick(deps)) == 1
+    assert watch.tick(deps) == []
 
 
 def test_config_has_watch_defaults() -> None:
