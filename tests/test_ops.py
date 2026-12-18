@@ -42,7 +42,8 @@ def ctx(replies: dict[str, proc.Result], *, which: set[str] | None = None,
             "claude -p --max-turns 1": result(stderr="Error: Input must be provided either")}
     return doctor.Context(Config(), run=FakeRun({**base, **replies}),
                           which=lambda name: f"/bin/{name}" if name in tools else None,
-                          environ={}, board_up=lambda _port: up)
+                          environ={}, board_up=lambda _port: up,
+                          board_ours=lambda _port: up)
 
 
 @pytest.fixture
@@ -187,3 +188,10 @@ def test_the_same_release_is_already_current(home: Path) -> None:
     report = update.update(source="/src", ref="main", sha="aaa", restarter=FakeRestarter(),
                            probe=probe(set()), steps=steps())
     assert report.outcome == "current"
+
+
+def test_a_board_from_another_home_is_named(home: Path) -> None:
+    other = doctor.Context(Config(), run=FakeRun({}), which=lambda _n: None, environ={},
+                           board_up=lambda _port: True, board_ours=lambda _port: False)
+    board = named(doctor.check_web(other))["board"]
+    assert (board.level, "another Anvil home" in board.detail) == ("fail", True)

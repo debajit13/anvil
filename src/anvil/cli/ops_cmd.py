@@ -11,7 +11,7 @@ from typing import Any
 from anvil.cli import doctor
 from anvil.cli.common import USAGE_ERROR
 from anvil.cli.fleetctx import SEAT_ENV, Fleet, fail
-from anvil.cli.web_cmd import board_up
+from anvil.cli.web_cmd import board_is_ours, board_up
 from anvil.core import config as configuration
 from anvil.core import paths, proc, switches
 from anvil.daemon import service, update
@@ -66,7 +66,7 @@ def register(commands_: Any) -> None:
 
 def run_doctor(args: argparse.Namespace) -> int:
     config = configuration.load().config
-    ctx = doctor.Context(config, board_up=board_up)
+    ctx = doctor.Context(config, board_up=board_up, board_ours=board_is_ours)
     checks = doctor.run_all(ctx)
     shown = [c for c in checks if c.level != "ok"] if args.quiet else checks
     print(f"Anvil home {paths.anvil_home()}")
@@ -174,7 +174,7 @@ def run_update(args: argparse.Namespace) -> int:
     else:
         manager = service.Manager(service.describe())
         restarter = update.ServiceRestarter(manager.stop, manager.start)
-    probe = update.db_probe(lambda: board_up(config.web.port))
+    probe = update.db_probe(lambda: board_is_ours(config.web.port))
     try:
         report = update.update(source=source, ref=args.ref, sha=args.sha, restarter=restarter,
                                probe=probe, steps=update.Steps(),

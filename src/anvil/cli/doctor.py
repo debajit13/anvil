@@ -44,6 +44,7 @@ class Context:
     which: Callable[[str], str | None] = shutil.which
     environ: Mapping[str, str] = field(default_factory=lambda: dict(os.environ))
     board_up: Callable[[int], bool] = lambda _port: False
+    board_ours: Callable[[int], bool] = lambda _port: False
     now: Callable[[], datetime] = clock.utc_now
 
 
@@ -200,11 +201,13 @@ def check_web(ctx: Context) -> list[Check]:
     if not ctx.config.web.enabled:
         return [*found, Check("board", "ok", "turned off in config [web]")]
     port = ctx.config.web.port
-    up = ctx.board_up(port)
-    found.append(Check("board", "ok" if up else "fail",
-                       f"answering on 127.0.0.1:{port}" if up else f"nothing on 127.0.0.1:{port}",
-                       "" if up else "anvil daemon start"))
-    return found
+    if ctx.board_ours(port):
+        return [*found, Check("board", "ok", f"answering on 127.0.0.1:{port}")]
+    if ctx.board_up(port):
+        return [*found, Check("board", "fail", f"127.0.0.1:{port} is another Anvil home's board",
+                              "set [web] port to a free port for this home")]
+    return [*found, Check("board", "fail", f"nothing on 127.0.0.1:{port}",
+                          "anvil daemon start")]
 
 
 def check_skill() -> list[Check]:
@@ -212,7 +215,7 @@ def check_skill() -> list[Check]:
     if link.is_symlink() and link.resolve().is_dir():
         return [Check("coordinator skill", "ok", str(link.resolve()))]
     return [Check("coordinator skill", "warn", "not linked yet (anvil coord start links it)",
-                  "anvil skill install")]
+                  "anvil coord skill")]
 
 
 def check_hooks() -> list[Check]:
