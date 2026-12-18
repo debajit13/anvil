@@ -187,10 +187,13 @@ def update(*, source: str, ref: str, restarter: Restarter, probe: Probe, steps: 
     copy = backup_db(paths.app_dir() / "backups")
     before = applied_now()
     started = clock.utc_now()
-    swap(release)
-    steps.say(f"switched to {new[:12]}; restarting anvild")
-    restarter.restart(release)
-    problems = canary(probe, started, steps, canary_s)
+    try:
+        swap(release)
+        steps.say(f"switched to {new[:12]}; restarting anvild")
+        restarter.restart(release)
+        problems = canary(probe, started, steps, canary_s)
+    except KeyboardInterrupt:
+        problems = ["interrupted before the canary finished"]
     if not problems:
         prune([release, *([previous] if previous else [])])
         return Report(old, new, "updated", [f"canary passed for {canary_s:.0f}s"])

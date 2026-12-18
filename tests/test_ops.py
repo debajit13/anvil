@@ -2,15 +2,16 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
 from anvil.cli import doctor
 from anvil.core import clock, db, paths, proc
 from anvil.core.config import Config
-from anvil.daemon import update
+from anvil.daemon import main, supervisor, update
 from anvil.fleet import accounts
 
 
@@ -209,3 +210,36 @@ def test_resolve_falls_back_to_a_local_branch(tmp_path: Path) -> None:
     assert update.resolve(str(source), "main", steps_) == head
     with pytest.raises(update.UpdateError):
         update.resolve(str(source), "nope", steps_)
+
+
+def test_an_interrupted_canary_rolls_back(home: Path) -> None:
+    release("aaa")
+    release("bbb")
+    update.swap(paths.releases_dir() / "aaa")
+    restarter = FakeRestarter()
+
+    def interrupted(_seconds: float) -> None:
+        raise KeyboardInterrupt
+
+    report = update.update(source="/src", ref="main", sha="bbb", restarter=restarter,
+                           probe=probe(set()), steps=update.Steps(
+                               sleep=interrupted, say=lambda _line: None), canary_s=10)
+    assert (report.outcome, update.current_sha()) == ("rolled_back", "aaa")
+    assert restarter.restarted == ["bbb", "aaa"]
+
+
+def test_a_slow_loop_is_stale_later_than_a_fast_one() -> None:
+    now = clock.utc_now()
+    at = clock.stamp(now - timedelta(seconds=200))
+
+    def beat(loop: str) -> supervisor.Heartbeat:
+        return supervisor.Heartbeat(loop, at, True, None, 0, 1, at, 1)
+
+    assert supervisor.is_stale(beat("sessions"), now)
+    assert not supervisor.is_stale(beat("steward"), now)
+
+
+def test_every_daemon_loop_has_a_known_interval() -> None:
+    parts = main.Parts(sqlite3.connect(":memory:"), Config(), cast(Any, None), cast(Any, None))
+    names = {loop.name for loop in main.build_loops(parts)}
+    assert names <= set(supervisor.LOOP_INTERVALS)

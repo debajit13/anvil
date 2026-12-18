@@ -12,6 +12,7 @@ from typing import Literal
 
 from anvil.core import clock, db, paths, proc
 from anvil.core.config import Config
+from anvil.daemon.supervisor import heartbeats, is_stale
 from anvil.fleet import accounts
 from anvil.runtime import launch
 from anvil.runtime.tmux import TMUX
@@ -23,7 +24,6 @@ NEEDED_SCOPES = ("repo",)
 SCOPES_LINE = re.compile(r"Token scopes:\s*(.*)")
 VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 MAX_TURNS_OK = "Input must be provided"
-HEARTBEAT_STALE_S = 900.0
 TIMEOUT = 20.0
 
 Runner = Callable[..., proc.Result]
@@ -153,19 +153,18 @@ def check_db(conn: sqlite3.Connection | None) -> list[Check]:
 def check_heartbeats(conn: sqlite3.Connection | None, ctx: Context) -> list[Check]:
     if conn is None:
         return []
-    rows = conn.execute("SELECT loop, at, ok, error FROM heartbeats").fetchall()
-    if not rows:
+    beats = heartbeats(conn)
+    if not beats:
         return [Check("anvild", "fail", "no loop has ever run", "anvil daemon install")]
     now = ctx.now()
-    stale = [r["loop"] for r in rows
-             if (now - clock.parse(r["at"])).total_seconds() > HEARTBEAT_STALE_S]
-    failing = [f"{r['loop']} ({r['error']})" for r in rows if not r["ok"]]
+    stale = [b.loop for b in beats if is_stale(b, now)]
+    failing = [f"{b.loop} ({b.error})" for b in beats if not b.ok]
     if stale:
-        return [Check("anvild", "fail", f"loops silent for over 15 min: {', '.join(stale)}",
+        return [Check("anvild", "fail", f"loops gone silent: {', '.join(stale)}",
                       "anvil daemon status; anvil daemon start")]
     if failing:
         return [Check("anvild", "warn", "failing: " + "; ".join(failing), "anvil daemon logs")]
-    return [Check("anvild", "ok", f"{len(rows)} loops beating")]
+    return [Check("anvild", "ok", f"{len(beats)} loops beating")]
 
 
 def check_profiles(conn: sqlite3.Connection | None, ctx: Context) -> list[Check]:

@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import os
 import secrets
+import signal
 import tempfile
 import time
 from pathlib import Path
@@ -175,6 +176,8 @@ def run_update(args: argparse.Namespace) -> int:
         manager = service.Manager(service.describe())
         restarter = update.ServiceRestarter(manager.stop, manager.start)
     probe = update.db_probe(lambda: board_is_ours(config.web.port))
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    signal.signal(signal.SIGHUP, signal.default_int_handler)
     try:
         report = update.update(source=source, ref=args.ref, sha=args.sha, restarter=restarter,
                                probe=probe, steps=update.Steps(),
