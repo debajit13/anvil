@@ -242,8 +242,11 @@ def test_a_review_that_just_ended_brings_the_next_pass_forward(world: World) -> 
     world.gh.on("api", "-i", reply='HTTP/2.0 304 Not Modified\nEtag: "one"\n\n')
     assert len(watch.tick(deps)) == 1
     assert watch.tick(deps) == []
+    now = clock.utc_now()
+    world.conn.execute("UPDATE pulls SET read_at = ?",
+                       (clock.stamp(now - timedelta(minutes=1)),))
     row = reviews.of_url(world.conn, URL)[0]
-    ended = clock.stamp(clock.utc_now())
+    ended = clock.stamp(now)
     reviews.mark(world.conn, row.id, verdict="pass", ended_at=ended)
     assert len(watch.tick(deps)) == 1
     assert watch.tick(deps) == []
