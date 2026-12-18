@@ -1,7 +1,8 @@
 # Restarting the coordinator
 
-Restart fresh when your context is large (past about 180K tokens), when the owner asks, or when
-you notice you are repeating yourself. Nothing is lost: the board, jobs and events live in Anvil.
+Restart fresh when a `coord.context` line says your context passed the restart line (config
+`coordinator.restart_tokens`, 180K by default), when the owner asks, or when you notice you are
+repeating yourself. Finish the batch in hand first; do not start new work. Nothing is lost: the board, jobs and events live in Anvil.
 
 1. Write your notes to a file, for example `notes.md`, with these sections:
    - `## In flight`: what each worker is doing and what you expect from it next.

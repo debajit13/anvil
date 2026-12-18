@@ -15,11 +15,13 @@ from anvil.core import config as configuration
 from anvil.core import db, io, log, paths
 from anvil.core.clock import SystemClock
 from anvil.core.config import Config
-from anvil.daemon import accounts, reviews, sessions, steward, waits
+from anvil.daemon import accounts, context, reviews, sessions, steward, waits
 from anvil.daemon.supervisor import Loop, Supervisor
+from anvil.events import digest
 from anvil.events.producers import board, comments, questions, seatcheck
 from anvil.fleet import reap
 from anvil.github.gh import Gh, GhRunner
+from anvil.handoff import journal
 from anvil.prs import watch
 from anvil.runtime import claude_tmux
 from anvil.runtime.claude_tmux import TmuxClaudeRuntime
@@ -32,6 +34,7 @@ PID_NAME = "anvild.pid"
 SESSIONS_EVERY = 5.0
 QUESTIONS_EVERY = 5.0
 BOARD_EVERY = 30.0
+CONTEXT_EVERY = 60.0
 SEATCHECK_EVERY = 60.0
 WAITS_EVERY = 60.0
 COMMENTS_EVERY = 120.0
@@ -69,6 +72,10 @@ def build_loops(parts: Parts) -> list[Loop]:
         Loop("prs", float(parts.config.prs.probe_every), lambda: watch.tick(prs_deps)),
         Loop("reviews", REVIEWS_EVERY, lambda: reviews.tick(conn)),
         Loop("steward", STEWARD_EVERY, lambda: steward.tick(reap_deps)),
+        Loop("context", CONTEXT_EVERY, lambda: context.check(conn, parts.config)),
+        Loop("digest", float(parts.config.digest.interval),
+             lambda: digest.tick(digest.Deps(conn, parts.config,
+                                             journal=digest.journal_reader(journal.journal_path())))),
         Loop("accounts", float(parts.config.accounts.read_every),
              lambda: accounts.tick(accounts.Deps(conn, parts.config, runtime))),
     ]

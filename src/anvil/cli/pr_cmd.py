@@ -13,6 +13,7 @@ from anvil.merge import command as merging
 from anvil.prs import store as pulls
 from anvil.prs import watch
 from anvil.review import run as review_run
+from anvil.review import stats as review_stats
 from anvil.review import store as reviews
 
 WORKER_REFUSAL = ("workers never merge, hold or review: push your branch and end with "
@@ -76,6 +77,9 @@ def _review(commands: Any) -> None:
     status = sub.add_parser("status", help="reviews per PR, and today's token spend")
     status.add_argument("url", nargs="?")
     status.set_defaults(handler=run_review_status)
+    stats = sub.add_parser("stats", help="how the Claude review has done: rounds, and which "
+                                         "findings were acted on, carried or left at merge")
+    stats.set_defaults(handler=run_review_stats)
     run = sub.add_parser("run", help="run one queued review now (anvild does this)")
     run.add_argument("id", type=int)
     run.set_defaults(handler=run_review_run)
@@ -280,3 +284,35 @@ def run_review_run(args: argparse.Namespace) -> int:
         return 0 if ran.verdict in ("pass", "changes", "skipped", "waiting") else 1
     finally:
         fleet.close()
+
+
+def _percent(value: float | None) -> str:
+    return "—" if value is None else f"{value:.0%}"
+
+
+def run_review_stats(_args: argparse.Namespace) -> int:
+    fleet = Fleet()
+    try:
+        found = review_stats.gather(fleet.conn)
+    finally:
+        fleet.close()
+    if not found.reviews:
+        print("no finished reviews yet")
+        return 0
+    rounds = ", ".join(f"{n} in {r} round{'s' if r > 1 else ''}"
+                       for r, n in sorted(found.rounds.items()))
+    print(f"{found.reviews} reviews on {found.prs} PRs; {found.passed_first_time} passed the "
+          f"first round; {rounds}")
+    print(f"spent {found.tokens:,} tokens, ${found.cost:.2f}")
+    print(f"\n{'SEVERITY':<10}{'ACTED':>7}{'CARRIED':>9}{'AT MERGE':>10}{'PENDING':>9}"
+          f"{'ACTED %':>9}")
+    for severity in ("blocker", "should", "nit"):
+        counts = found.fates.get(severity)
+        if not counts:
+            continue
+        print(f"{severity:<10}{counts['acted']:>7}{counts['carried']:>9}"
+              f"{counts['open_at_merge']:>10}{counts['pending']:>9}"
+              f"{_percent(found.share(severity, 'acted')):>9}")
+    print("\nacted: the next round on a new head did not raise it again; carried: it did; at "
+          "merge: the PR merged with it standing")
+    return 0

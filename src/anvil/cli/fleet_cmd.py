@@ -10,7 +10,7 @@ from typing import Any
 from anvil.cli.common import USAGE_ERROR, help_handler
 from anvil.cli.fleetctx import SEAT_ENV, Fleet, fail
 from anvil.core import paths
-from anvil.fleet import board, reap, seats, spawn
+from anvil.fleet import board, peer, reap, seats, spawn
 from anvil.runtime import claude_tmux
 from anvil.runtime.deliver import Delivery, Mode
 
@@ -28,6 +28,7 @@ def register(commands: Any) -> None:
     _spawn_parser(commands)
     _list_parser(commands)
     _send_parser(commands)
+    _peer_parser(commands)
     _wait_parser(commands)
     _set_parser(commands)
     _attach_parser(commands)
@@ -223,6 +224,34 @@ def _send_mode(args: argparse.Namespace) -> tuple[Mode, float]:
     if args.hold:
         return "hold", 0.0
     return "when_idle", args.timeout if args.when_idle else 0.0
+
+
+def _peer_parser(commands: Any) -> None:
+    parser = commands.add_parser(
+        "peer", help="(workers) ask another worker a short question; it arrives when that "
+                     "worker is idle",
+        description="At most 3 questions in 10 minutes. Answer one with --reply.")
+    parser.add_argument("label", help="the other worker")
+    parser.add_argument("text", help="the question, or with --reply the answer")
+    parser.add_argument("--reply", action="store_true",
+                        help="answer a question that worker asked you in the last 30 minutes")
+    parser.set_defaults(handler=run_peer)
+
+
+def run_peer(args: argparse.Namespace) -> int:
+    fleet = Fleet()
+    try:
+        uuid = os.environ.get(SEAT_ENV)
+        sender = seats.find(fleet.conn, uuid) if uuid else None
+        message = peer.check(fleet.conn, sender, args.label, args.text, reply=args.reply)
+        sent = fleet.runtime.deliver(message.target.uuid, peer.wording(message), message.sender,
+                                     "when_idle", timeout=0)
+        peer.record(fleet.conn, message, sent.outcome)
+    except (peer.PeerError, seats.SeatError) as problem:
+        return fail(str(problem))
+    finally:
+        fleet.close()
+    return report_delivery(message.target.label, sent)
 
 
 def run_send(args: argparse.Namespace) -> int:

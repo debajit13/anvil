@@ -12,7 +12,7 @@ from anvil.core import clock, switches
 from anvil.core.config import AccountsConfig, Config
 from anvil.daemon.supervisor import Heartbeat, heartbeats
 from anvil.events import store as events
-from anvil.fleet import accounts
+from anvil.fleet import accounts, cost, heavy
 from anvil.fleet import seats as seats_store
 from anvil.fleet.seats import Seat
 from anvil.github.facts import PullFacts
@@ -26,7 +26,7 @@ MIN_STALE = timedelta(seconds=90)
 EVENTS_SHOWN = 40
 LOOP_INTERVALS = {"sessions": 5, "questions": 5, "board": 30, "seatcheck": 60, "waits": 60,
                   "comments": 120, "prs": 60, "reviews": 15, "steward": 300, "accounts": 300,
-                  "digest": 600}
+                  "digest": 600, "context": 60}
 NEEDS_YOU = frozenset({"blocked"})
 
 
@@ -162,12 +162,38 @@ def pool_card(pool: accounts.Pool | None) -> dict[str, Any] | None:
     return {"verdict": pool.verdict, "detail": pool.detail, "cap": pool.cap}
 
 
+def performance_card(conn: sqlite3.Connection, config: Config) -> dict[str, Any]:
+    found = heavy.performance(conn, config.heavy)
+    return {"cores": found.cores, "slots": found.slots, "busy": len(found.busy),
+            "load": round(found.load, 2),
+            "load_line": round(found.cores * config.heavy.load_factor, 1),
+            "recent": [{"command": r["command"], "outcome": r["outcome"],
+                        "waited": round(r["waited_s"] or 0), "ran": round(r["ran_s"] or 0),
+                        "at": r["queued_at"]} for r in found.recent]}
+
+
+def budget_card(conn: sqlite3.Connection, config: Config, now: datetime) -> dict[str, Any]:
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    spend = cost.spend_since(conn, midnight)
+    found = cost.coordinator_context(conn)
+    return {"total": round(spend.total, 4), "workers": round(spend.workers, 4),
+            "coordinator": round(spend.coordinator, 4), "reviews": round(spend.reviews, 4),
+            "digest": round(spend.digest, 4), "merged_prs": spend.merged_prs,
+            "per_merged_pr": round(spend.per_merged_pr, 4) if spend.per_merged_pr else None,
+            "seats": [{"label": c.label, "cost": round(c.cost, 4), "context": c.context}
+                      for c in cost.live_seats(conn)],
+            "coordinator_context": found[1] if found else None,
+            "restart_tokens": config.coordinator.restart_tokens}
+
+
 def compose(*, seats: list[Seat], asks: list[Ask], pulls: list[PullView],
             merged_today: list[dict[str, Any]], beats: list[Heartbeat],
             recent: list[dict[str, Any]], merge_on: bool, version: int,
             now: datetime, last_answer: str | None, started_at: str | None,
             standings: list[accounts.Standing] | None = None, pool: accounts.Pool | None = None,
-            accounts_config: AccountsConfig | None = None) -> dict[str, Any]:
+            accounts_config: AccountsConfig | None = None,
+            budget: dict[str, Any] | None = None,
+            performance: dict[str, Any] | None = None) -> dict[str, Any]:
     settings = accounts_config or AccountsConfig()
     asking = frozenset(a.seat for a in asks if a.seat)
     labels = {s.uuid: s.label for s in seats}
@@ -181,7 +207,7 @@ def compose(*, seats: list[Seat], asks: list[Ask], pulls: list[PullView],
         "pulls": open_pulls, "merged_today": merged_today,
         "heartbeats": health, "events_recent": recent,
         "accounts": [account_card(s, settings) for s in standings or []],
-        "pool": pool_card(pool),
+        "pool": pool_card(pool), "budget": budget, "performance": performance,
         "merge_on": merge_on, "last_answer_at": last_answer, "anvild_started_at": started_at,
         "badges": {"asks": len(asks),
                    "workers_failed": any(c["chip"] == "failed" for c in cards),
@@ -249,4 +275,5 @@ def board(conn: sqlite3.Connection, config: Config, now: datetime | None = None)
         version=version(conn), now=moment, last_answer=asks_store.last_answered_at(conn),
         started_at=_started(conn),
         standings=accounts.standings(conn, config.accounts, moment),
-        pool=accounts.last_pool(conn), accounts_config=config.accounts)
+        pool=accounts.last_pool(conn), accounts_config=config.accounts,
+        budget=budget_card(conn, config, moment), performance=performance_card(conn, config))

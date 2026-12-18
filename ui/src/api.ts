@@ -91,6 +91,28 @@ export interface BoardEvent {
   verdict: string;
 }
 
+export interface Performance {
+  cores: number;
+  slots: number;
+  busy: number;
+  load: number;
+  load_line: number;
+  recent: { command: string; outcome: string; waited: number; ran: number; at: string }[];
+}
+
+export interface Budget {
+  total: number;
+  workers: number;
+  coordinator: number;
+  reviews: number;
+  digest: number;
+  merged_prs: number;
+  per_merged_pr: number | null;
+  seats: { label: string; cost: number; context: number | null }[];
+  coordinator_context: number | null;
+  restart_tokens: number;
+}
+
 export interface Account {
   name: string;
   five_hour: number | null;
@@ -112,6 +134,8 @@ export interface Board {
   events_recent: BoardEvent[];
   accounts: Account[];
   pool: { verdict: string; detail: string; cap: number | null } | null;
+  budget: Budget | null;
+  performance: Performance | null;
   merge_on: boolean;
   last_answer_at: string | null;
   anvild_started_at: string | null;

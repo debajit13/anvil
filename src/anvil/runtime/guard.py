@@ -235,20 +235,39 @@ def check_anvil(words: list[str]) -> Decision:
     return ALLOW
 
 
+def wrapped(words: list[str]) -> list[str] | None:
+    if words[1:3] != ["heavy", "run"]:
+        return None
+    rest = words[3:]
+    if "--" in rest:
+        return rest[rest.index("--") + 1:]
+    options_with_values = {"--wait", "--timeout"}
+    index = 0
+    while index < len(rest) and rest[index].startswith("-"):
+        index += 2 if rest[index] in options_with_values else 1
+    return rest[index:]
+
+
+def check_words(words: list[str], facts: Facts) -> Decision:
+    if not words:
+        return ALLOW
+    program = words[0].rsplit("/", 1)[-1]
+    if program == "gh":
+        return check_gh(words, facts)
+    if program == "anvil":
+        inner = wrapped(words)
+        return check_words(inner, facts) if inner is not None else check_anvil(words)
+    if program == "git":
+        sub, directory, args = _git_subcommand(words)
+        return check_push(args, directory, facts) if sub == "push" else ALLOW
+    return ALLOW
+
+
 def decide(command: str, facts: Facts) -> Decision:
     if not MIGHT_MATTER.search(command):
         return ALLOW
     for words in segments(command):
-        program = words[0].rsplit("/", 1)[-1]
-        if program == "gh":
-            found = check_gh(words, facts)
-        elif program == "anvil":
-            found = check_anvil(words)
-        elif program == "git":
-            sub, directory, args = _git_subcommand(words)
-            found = check_push(args, directory, facts) if sub == "push" else ALLOW
-        else:
-            continue
+        found = check_words(words, facts)
         if not found.allow:
             return found
     return ALLOW

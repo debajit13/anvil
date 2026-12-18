@@ -25,3 +25,12 @@ shows everything, `anvil events tail` follows it.
 
 Then: `anvil events ack <BATCH_ID>`, one `anvil handoff journal` line, the background wait again,
 and end the turn.
+
+## Digest lines
+
+Low-priority events (reminders, delivered answers, an eased usage pool) do not wake you one by
+one. anvild's digest gate reads them every 10 minutes and wakes you with one line only when
+something needs action: `digest: NEEDS YOU — … · FOR THE COORDINATOR — … · for the record — …`.
+Tell the owner the NEEDS YOU part; act on FOR THE COORDINATOR; the record needs nothing. If the
+gate fails, the same events reach you raw instead, so nothing is lost. `anvil digest status`
+shows what it did.

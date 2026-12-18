@@ -84,6 +84,21 @@ def populate(conn: sqlite3.Connection, runtime: FakeRuntime) -> None:
     for loop in ("sessions", "questions", "board", "prs", "reviews", "steward"):
         conn.execute("INSERT INTO heartbeats (loop, at, ok, failures, ticks) "
                      "VALUES (?, ?, 1, 0, 40)", (loop, clock.stamp()))
+    for index, label in enumerate(("sbx-11", "sbx-12", "sbx-13", "sbx-14")):
+        conn.execute("INSERT INTO seat_readings (session_id, at, context_tokens, cost_usd) "
+                     "VALUES (?, ?, ?, ?)", (f"uuid-{label}", clock.stamp(),
+                                             40_000 + index * 21_000, 0.31 + index * 0.17))
+    conn.execute("INSERT INTO coordinators (uuid, tmux_session, started_at, account) "
+                 "VALUES ('coord-1', 'anvil-coord', ?, 'default')", (clock.stamp(),))
+    conn.execute("INSERT INTO seat_readings (session_id, at, context_tokens, cost_usd) "
+                 "VALUES ('coord-1', ?, 126000, 3.74)", (clock.stamp(),))
+    for command, outcome, waited, ran in (("make test", "done", 0.0, 212.0),
+                                          ("npm run build", "done", 95.0, 48.0),
+                                          ("pytest -q", "timed_out", 3.0, 600.0)):
+        conn.execute("INSERT INTO heavy_runs (command, queued_at, started_at, ended_at, "
+                     "waited_s, ran_s, outcome) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                     (command, clock.stamp(), clock.stamp(), clock.stamp(), waited, ran,
+                      outcome))
     week = clock.stamp(clock.utc_now() + timedelta(hours=52))
     for name, five, weekly in (("default", 34.0, 48.0), ("work", 12.0, 91.0)):
         accounts.record(conn, accounts.Reading(name, clock.stamp(), "ok", "seat", five, None,

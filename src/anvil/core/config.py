@@ -111,6 +111,8 @@ class DigestConfig:
     budget_calls: int = 6
     budget_window_minutes: int = 59
     raw_after_minutes: int = 25
+    model: str = ""
+    timeout: int = 90
 
 
 @dataclass(frozen=True)
@@ -120,6 +122,15 @@ class CoordinatorConfig:
     effort: str = ""
     remote_control: bool = True
     owner: str = ""
+
+
+@dataclass(frozen=True)
+class HeavyConfig:
+    slots: int = 0
+    cores_per_slot: int = 6
+    load_factor: float = 1.5
+    poll: float = 0.5
+    kill_grace: float = 5.0
 
 
 @dataclass(frozen=True)
@@ -167,6 +178,7 @@ class Config:
     digest: DigestConfig = field(default_factory=DigestConfig)
     coordinator: CoordinatorConfig = field(default_factory=CoordinatorConfig)
     accounts: AccountsConfig = field(default_factory=AccountsConfig)
+    heavy: HeavyConfig = field(default_factory=HeavyConfig)
     issues: IssuesConfig = field(default_factory=IssuesConfig)
     repos: dict[str, RepoConfig] = field(default_factory=dict[str, RepoConfig])
 

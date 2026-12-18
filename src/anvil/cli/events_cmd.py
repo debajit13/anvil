@@ -6,14 +6,17 @@ import os
 import signal
 import sys
 from dataclasses import asdict
+from datetime import timedelta
+from pathlib import Path
 from types import FrameType
 from typing import Any
 
 from anvil.cli.common import USAGE_ERROR, help_handler
 from anvil.cli.fleetctx import Fleet, fail
 from anvil.core import clock, durations
+from anvil.core import config as configuration
 from anvil.core.clock import SystemClock
-from anvil.events import store, wait, wake
+from anvil.events import replay, store, wait, wake
 from anvil.handoff import coordinator
 from anvil.handoff.coordinator import COORD_ENV
 
@@ -51,6 +54,17 @@ def register(commands: Any) -> None:
     tail = sub.add_parser("tail", help="follow events as they arrive (Ctrl-C to stop)")
     tail.add_argument("--since", default="10m")
     tail.set_defaults(handler=run_tail)
+
+    exported = sub.add_parser("export", help="write events as JSON lines, for replay")
+    exported.add_argument("--since", default="24h")
+    exported.set_defaults(handler=run_export)
+
+    replayed = sub.add_parser("replay", help="what a file of events would do under each rule "
+                                             "set: verdicts and coordinator wake-ups")
+    replayed.add_argument("file", type=Path)
+    replayed.add_argument("--show", choices=wake.VERDICTS,
+                          help="also list the events given this verdict by the current rules")
+    replayed.set_defaults(handler=run_replay)
 
     waited = sub.add_parser(
         "wait", help="block until something needs the role, print it and exit",
@@ -160,6 +174,8 @@ def run_wait(args: argparse.Namespace) -> int:
     try:
         if claimed.retired:
             coordinator.retire(fleet.conn, fleet.runtime, claimed.retired)
+        if coord and args.role == store.COORDINATOR:
+            coordinator.retire_older(fleet.conn, fleet.runtime, coord)
         if args.replay:
             replayed = wait.replay(fleet.conn, args.role, coord=coord)
             if replayed:
@@ -179,3 +195,44 @@ def run_wait(args: argparse.Namespace) -> int:
     finally:
         wait.release(fleet.conn, args.role, pid)
         fleet.close()
+
+
+def run_export(args: argparse.Namespace) -> int:
+    fleet = Fleet()
+    try:
+        since = _since(args.since)
+        for line in replay.export(fleet.conn, since):
+            print(line)
+    finally:
+        fleet.close()
+    return 0
+
+
+def run_replay(args: argparse.Namespace) -> int:
+    rows = replay.load(args.file)
+    if not rows:
+        return fail(f"{args.file} has no events")
+    every = timedelta(seconds=configuration.load().config.digest.interval)
+    found = {name: replay.simulate(rows, name, every) for name in replay.RULE_SETS}
+    print(f"{len(rows)} events, {rows[0].ts} to {rows[-1].ts}; digest every "
+          f"{every.total_seconds() / 60:.0f} min; a wake-up takes every pending line and keeps "
+          f"the coordinator busy {replay.TURN.total_seconds():.0f}s")
+    print(f"{'RULES':<11}{'WAKE':>6}{'DIGEST':>8}{'LOG':>6}{'PRINTED':>9}{'WAKE-UPS':>10}"
+          f"{'IF QUIET':>10}")
+    for name, outcome in found.items():
+        counts = outcome.verdicts
+        print(f"{name:<11}{counts.get('wake', 0):>6}{counts.get('digest', 0):>8}"
+              f"{counts.get('log', 0):>6}{outcome.printed:>9}{outcome.wakeups:>10}"
+              f"{outcome.wakeups_if_quiet:>10}")
+    base, gated = found["wake-all"], found["current"]
+    print(f"\nagainst wake-everything the current rules print "
+          f"{replay.cut(base.printed, gated.printed):.0%} fewer lines; wake-ups fall by "
+          f"{replay.cut(base.wakeups, gated.wakeups):.0%} if every digest window wakes and by "
+          f"{replay.cut(base.wakeups, gated.wakeups_if_quiet):.0%} if the gate answers quiet")
+    if args.show:
+        marks = replay.verdicts(rows, "current")
+        print(f"\nevents given {args.show}:")
+        for row, mark in zip(rows, marks, strict=True):
+            if mark == args.show:
+                print(f"  {row.ts}  {row.kind:<24}{row.text[:90]}")
+    return 0

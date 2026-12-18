@@ -139,3 +139,17 @@ def test_a_default_profile_coordinator_drops_an_inherited_config_dir(
         conn: sqlite3.Connection, runtime: TmuxClaudeRuntime, tmux: FakeTmux) -> None:
     coordinator.start(conn, runtime, CONFIG, ASSETS)
     assert "-u CLAUDE_CONFIG_DIR" in tmux.commands[SESSION]
+
+
+def test_the_new_coordinator_retires_an_old_one_whose_wait_already_ended(
+        conn: sqlite3.Connection, runtime: TmuxClaudeRuntime, tmux: FakeTmux) -> None:
+    old = coordinator.start(conn, runtime, CONFIG, ASSETS)
+    _, new = coordinator.restart(conn, runtime, CONFIG, ASSETS, NOTES)
+    claimed = wait.claim(conn, "coordinator", 222, coord=new.uuid, alive=lambda _pid: False)
+    assert claimed.retired is None
+    assert coordinator.retire_older(conn, runtime, new.uuid) == [f"{SESSION}-{old.generation}"]
+    assert set(tmux.panes) == {SESSION}
+    found = coordinator.find(conn, old.uuid)
+    assert found is not None
+    assert found.retired_at is not None
+    assert coordinator.retire_older(conn, runtime, new.uuid) == []

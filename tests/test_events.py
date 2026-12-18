@@ -144,6 +144,18 @@ def test_replay_returns_lines_printed_and_acked_in_the_last_two_minutes(
     assert [e.key for e in wait.replay(conn, "coordinator", now=at(560))] == ["new"]
 
 
+def test_replay_leaves_out_the_old_coordinator_s_context_warning(
+        conn: sqlite3.Connection) -> None:
+    store.add(conn, "context", "coord.context", "old-coord", "restart now", now=at(500))
+    store.add(conn, "anvild", "seat.turn", "sbx-1", "a turn ended", now=at(500))
+    batch = wait.next_batch(conn, "coordinator", now=at(500))
+    assert batch is not None
+    wait.mark_printed(conn, batch, now=at(500), coord="old-coord")
+    wait.ack(conn, batch.id, now=at(501))
+    replayed = wait.replay(conn, "coordinator", now=at(560), coord="new-coord")
+    assert [e.kind for e in replayed] == ["seat.turn"]
+
+
 def test_replay_leaves_out_what_this_coordinator_was_printed_itself(
         conn: sqlite3.Connection) -> None:
     store.add(conn, "anvild", "seat.turn", "theirs", "for the old one", now=at(500))
