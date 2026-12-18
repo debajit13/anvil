@@ -7,5 +7,7 @@
    owner's call>" --option "<choice>" --option "<choice>" --recommend <n>`, then run
    `anvil set self state=blocked note="asked the owner"` and wait. The owner's answer is typed
    into this session; carry on from it.
+4. Run full test suites and builds through `anvil heavy run -- <command>`, so workers take
+   turns on the machine; a single test file or a quick check runs directly.
 
 You never merge: Anvil merges when its policy is met.

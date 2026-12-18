@@ -91,6 +91,15 @@ export interface BoardEvent {
   verdict: string;
 }
 
+export interface Performance {
+  cores: number;
+  slots: number;
+  busy: number;
+  load: number;
+  load_line: number;
+  recent: { command: string; outcome: string; waited: number; ran: number; at: string }[];
+}
+
 export interface Budget {
   total: number;
   workers: number;
@@ -126,6 +135,7 @@ export interface Board {
   accounts: Account[];
   pool: { verdict: string; detail: string; cap: number | null } | null;
   budget: Budget | null;
+  performance: Performance | null;
   merge_on: boolean;
   last_answer_at: string | null;
   anvild_started_at: string | null;

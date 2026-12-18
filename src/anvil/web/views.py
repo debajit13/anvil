@@ -12,7 +12,7 @@ from anvil.core import clock, switches
 from anvil.core.config import AccountsConfig, Config
 from anvil.daemon.supervisor import Heartbeat, heartbeats
 from anvil.events import store as events
-from anvil.fleet import accounts, cost
+from anvil.fleet import accounts, cost, heavy
 from anvil.fleet import seats as seats_store
 from anvil.fleet.seats import Seat
 from anvil.github.facts import PullFacts
@@ -162,6 +162,16 @@ def pool_card(pool: accounts.Pool | None) -> dict[str, Any] | None:
     return {"verdict": pool.verdict, "detail": pool.detail, "cap": pool.cap}
 
 
+def performance_card(conn: sqlite3.Connection, config: Config) -> dict[str, Any]:
+    found = heavy.performance(conn, config.heavy)
+    return {"cores": found.cores, "slots": found.slots, "busy": len(found.busy),
+            "load": round(found.load, 2),
+            "load_line": round(found.cores * config.heavy.load_factor, 1),
+            "recent": [{"command": r["command"], "outcome": r["outcome"],
+                        "waited": round(r["waited_s"] or 0), "ran": round(r["ran_s"] or 0),
+                        "at": r["queued_at"]} for r in found.recent]}
+
+
 def budget_card(conn: sqlite3.Connection, config: Config, now: datetime) -> dict[str, Any]:
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
     spend = cost.spend_since(conn, midnight)
@@ -182,7 +192,8 @@ def compose(*, seats: list[Seat], asks: list[Ask], pulls: list[PullView],
             now: datetime, last_answer: str | None, started_at: str | None,
             standings: list[accounts.Standing] | None = None, pool: accounts.Pool | None = None,
             accounts_config: AccountsConfig | None = None,
-            budget: dict[str, Any] | None = None) -> dict[str, Any]:
+            budget: dict[str, Any] | None = None,
+            performance: dict[str, Any] | None = None) -> dict[str, Any]:
     settings = accounts_config or AccountsConfig()
     asking = frozenset(a.seat for a in asks if a.seat)
     labels = {s.uuid: s.label for s in seats}
@@ -196,7 +207,7 @@ def compose(*, seats: list[Seat], asks: list[Ask], pulls: list[PullView],
         "pulls": open_pulls, "merged_today": merged_today,
         "heartbeats": health, "events_recent": recent,
         "accounts": [account_card(s, settings) for s in standings or []],
-        "pool": pool_card(pool), "budget": budget,
+        "pool": pool_card(pool), "budget": budget, "performance": performance,
         "merge_on": merge_on, "last_answer_at": last_answer, "anvild_started_at": started_at,
         "badges": {"asks": len(asks),
                    "workers_failed": any(c["chip"] == "failed" for c in cards),
@@ -265,4 +276,4 @@ def board(conn: sqlite3.Connection, config: Config, now: datetime | None = None)
         started_at=_started(conn),
         standings=accounts.standings(conn, config.accounts, moment),
         pool=accounts.last_pool(conn), accounts_config=config.accounts,
-        budget=budget_card(conn, config, moment))
+        budget=budget_card(conn, config, moment), performance=performance_card(conn, config))

@@ -125,6 +125,15 @@ class CoordinatorConfig:
 
 
 @dataclass(frozen=True)
+class HeavyConfig:
+    slots: int = 0
+    cores_per_slot: int = 6
+    load_factor: float = 1.5
+    poll: float = 0.5
+    kill_grace: float = 5.0
+
+
+@dataclass(frozen=True)
 class AccountsConfig:
     profiles: list[str] = field(default_factory=lambda: ["default"])
     dirs: dict[str, str] = field(default_factory=dict[str, str])
@@ -169,6 +178,7 @@ class Config:
     digest: DigestConfig = field(default_factory=DigestConfig)
     coordinator: CoordinatorConfig = field(default_factory=CoordinatorConfig)
     accounts: AccountsConfig = field(default_factory=AccountsConfig)
+    heavy: HeavyConfig = field(default_factory=HeavyConfig)
     issues: IssuesConfig = field(default_factory=IssuesConfig)
     repos: dict[str, RepoConfig] = field(default_factory=dict[str, RepoConfig])
 

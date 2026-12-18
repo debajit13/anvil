@@ -1,4 +1,4 @@
-import type { Account, Board, Budget } from "../api";
+import type { Account, Board, Budget, Performance } from "../api";
 import { Icon, PageHeader, clock, relative, until } from "../components/common";
 
 const HIGH = 0.8;
@@ -115,6 +115,31 @@ export function LimitsPage({ board }: { board: Board }) {
   );
 }
 
+function PerformanceSection({ performance }: { performance: Performance }) {
+  return (
+    <section aria-label="Performance" className="flex flex-col gap-3">
+      <h2 className="font-brand text-title-l text-on-srf">Performance</h2>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="Heavy slots busy" value={`${performance.busy} of ${performance.slots}`} />
+        <Stat label="Load average" value={performance.load.toFixed(2)} />
+        <Stat label="Held back above" value={performance.load_line.toFixed(1)} />
+        <Stat label="Cores" value={String(performance.cores)} />
+      </div>
+      {performance.recent.length > 0 && (
+        <ul className="card flex flex-col divide-y divide-out-v px-5">
+          {performance.recent.map((run) => (
+            <li key={`${run.at}-${run.command}`} className="flex items-center gap-4 py-3 text-body-m">
+              <span className="w-16 flex-none whitespace-nowrap font-mono text-body-s text-on-srf-v">{clock(run.at)}</span>
+              <span className="min-w-0 flex-1 truncate font-mono text-on-srf">{run.command}</span>
+              <span className="flex-none text-on-srf-v">{run.outcome} · waited {run.waited}s · ran {run.ran}s</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function HealthPage({ board }: { board: Board }) {
   return (
     <div className="flex flex-col gap-8">
@@ -141,12 +166,13 @@ export function HealthPage({ board }: { board: Board }) {
           })}
         </ul>
       </section>
+      {board.performance && <PerformanceSection performance={board.performance} />}
       <section aria-label="Recent events">
         <h2 className="mb-3 font-brand text-title-l text-on-srf">Recent events</h2>
         <ol className="flex flex-col gap-1">
           {board.events_recent.map((event) => (
             <li key={event.id} className="flex gap-3 rounded-sm px-3 py-2 text-body-m hover:bg-srf-1">
-              <span className="w-12 flex-none font-mono text-body-s text-on-srf-v">{clock(event.ts)}</span>
+              <span className="w-16 flex-none whitespace-nowrap font-mono text-body-s text-on-srf-v">{clock(event.ts)}</span>
               <span className={`w-28 flex-none truncate font-bold ${event.verdict === "wake" ? "text-ter" : "text-on-srf-v"}`}>
                 {event.kind}
               </span>
