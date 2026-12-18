@@ -214,7 +214,7 @@ def check_skill() -> list[Check]:
     if link.is_symlink() and link.resolve().is_dir():
         return [Check("coordinator skill", "ok", str(link.resolve()))]
     return [Check("coordinator skill", "warn", "not linked yet (anvil coord start links it)",
-                  "anvil coord skill")]
+                  "anvil skill install")]
 
 
 def check_hooks() -> list[Check]:

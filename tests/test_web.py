@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from anvil.asks import store as asks
+from anvil.cli import web_cmd
 from anvil.core import config as configuration
 from anvil.core import db, paths, switches
 from anvil.fleet import seats
@@ -293,3 +294,8 @@ def test_the_board_lists_tracked_pull_requests(tmp_path: Path,
     assert [p["number"] for p in shown["pulls"]] == [7]
     assert shown["pulls"][0]["review"]["verdict"] == "queued"
     conn.close()
+
+
+def test_a_board_nobody_opened_yet_is_still_known_as_this_homes(
+        board: Board) -> None:
+    assert web_cmd.board_is_ours(board.port)

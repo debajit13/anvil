@@ -256,6 +256,7 @@ class BoardServer:
         return int(self.httpd.server_address[1])
 
     def start(self) -> BoardServer:
+        auth.token()
         self.thread.start()
         return self
 
