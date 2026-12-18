@@ -17,9 +17,11 @@ from anvil.core.clock import SystemClock
 from anvil.core.config import Config
 from anvil.daemon import accounts, reviews, sessions, steward, waits
 from anvil.daemon.supervisor import Loop, Supervisor
+from anvil.events import digest
 from anvil.events.producers import board, comments, questions, seatcheck
 from anvil.fleet import reap
 from anvil.github.gh import Gh, GhRunner
+from anvil.handoff import journal
 from anvil.prs import watch
 from anvil.runtime import claude_tmux
 from anvil.runtime.claude_tmux import TmuxClaudeRuntime
@@ -69,6 +71,9 @@ def build_loops(parts: Parts) -> list[Loop]:
         Loop("prs", float(parts.config.prs.probe_every), lambda: watch.tick(prs_deps)),
         Loop("reviews", REVIEWS_EVERY, lambda: reviews.tick(conn)),
         Loop("steward", STEWARD_EVERY, lambda: steward.tick(reap_deps)),
+        Loop("digest", float(parts.config.digest.interval),
+             lambda: digest.tick(digest.Deps(conn, parts.config,
+                                             journal=digest.journal_reader(journal.journal_path())))),
         Loop("accounts", float(parts.config.accounts.read_every),
              lambda: accounts.tick(accounts.Deps(conn, parts.config, runtime))),
     ]

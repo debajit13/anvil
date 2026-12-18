@@ -111,6 +111,8 @@ class DigestConfig:
     budget_calls: int = 6
     budget_window_minutes: int = 59
     raw_after_minutes: int = 25
+    model: str = ""
+    timeout: int = 90
 
 
 @dataclass(frozen=True)

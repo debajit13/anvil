@@ -95,7 +95,7 @@ def _gone(tick_: _SeatTick) -> None:
     watch.gone_told = 1
     if seat.state == "merged":
         tick_.emit("seat.gone", seat.uuid, f"{_label(seat)}: its terminal closed after the "
-                                           "merge; the steward reaps it", verdict="log")
+                                           "merge; the steward reaps it")
         return
     tick_.emit("seat.gone", seat.uuid,
                f"{_label(seat)}: its terminal went away. `anvil reconcile --apply` resumes it if "

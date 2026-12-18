@@ -249,3 +249,12 @@ def test_the_probe_reports_to_this_anvil_home(conn: sqlite3.Connection) -> None:
     runtime = ProbeRuntime()
     loop.tick(deps(conn, runtime, AccountsConfig(profiles=["default"])), NOW)
     assert runtime.started[0].env["ANVIL_HOME"].endswith("/home")
+
+
+def test_a_profile_still_logged_out_is_not_announced_again(conn: sqlite3.Connection) -> None:
+    runtime = ProbeRuntime(boot_tail="Select login method:")
+    one = AccountsConfig(profiles=["work"], dirs={"work": "/profiles/work"})
+    loop.tick(deps(conn, runtime, one), NOW)
+    loop.tick(deps(conn, runtime, one), NOW + timedelta(minutes=20))
+    assert len(runtime.started) == 2
+    assert kinds(conn).count("account.logged_out") == 1

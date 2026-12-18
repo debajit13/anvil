@@ -88,12 +88,13 @@ def collect_seats(deps: Deps, now: datetime) -> list[str]:
 
 
 def _finish(deps: Deps, name: str, probe_uuid: str, reading: Reading) -> None:
+    before = accounts.latest(deps.conn, name)
     accounts.record(deps.conn, reading)
     deps.runtime.stop(probe_uuid)
     with db.transaction(deps.conn):
         deps.conn.execute("DELETE FROM account_probes WHERE profile = ?", (name,))
         deps.conn.execute("DELETE FROM seat_readings WHERE session_id = ?", (probe_uuid,))
-    if reading.state != "ok":
+    if reading.state != "ok" and (before is None or before.state != reading.state):
         events.add(deps.conn, SOURCE, f"account.{reading.state}", name,
                    f"Account profile {name} is {reading.state.replace('_', ' ')}: Anvil will "
                    f"not start workers on it until it reads again.")
