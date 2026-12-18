@@ -79,6 +79,10 @@ class DigestConfig:
 @dataclass(frozen=True)
 class CoordinatorConfig:
     restart_tokens: int = 180_000
+    model: str = ""
+    effort: str = ""
+    remote_control: bool = True
+    owner: str = ""
 
 
 @dataclass(frozen=True)

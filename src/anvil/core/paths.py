@@ -67,3 +67,15 @@ def launch_dir() -> Path:
 
 def locks_dir() -> Path:
     return anvil_home() / "locks"
+
+
+def coordinator_dir() -> Path:
+    return anvil_home() / "coordinator"
+
+
+def coordinator_settings() -> Path:
+    return hooks_dir() / "coordinator-settings.json"
+
+
+def assets_root() -> Path:
+    return Path(__file__).resolve().parents[3]

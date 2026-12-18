@@ -1,0 +1,87 @@
+from __future__ import annotations
+
+import pytest
+
+from anvil.runtime.guard import Facts, decide, segments
+
+OWN = "SBX-1-add-multiply"
+
+
+def facts(current: str | None = OWN, base: str | None = "main") -> Facts:
+    return Facts(own_branch=OWN, base=base, current_branch=lambda _directory: current)
+
+
+@pytest.mark.parametrize("command", [
+    "gh pr merge 5",
+    "gh pr merge --squash https://github.com/o/r/pull/5",
+    "cd /w && gh pr merge 5 --auto",
+    "GH_PAGER= gh pr merge 5",
+    "git push origin main",
+    "git push origin HEAD:main",
+    "git push origin +main",
+    "git push origin :main",
+    "git push --all",
+    "git push --mirror origin",
+    "git push --force origin other-branch",
+    "git push -f origin other-branch",
+    "git push origin +other-branch",
+    "git -C /w push --force-with-lease origin other",
+    "true; git push origin main",
+    "echo $(git push origin main)",
+    'bash -c "gh pr merge 4 --squash"',
+    "sh -c 'git push origin HEAD:main'",
+    'zsh -lc "cd /w && git push --force origin main"',
+    'bash -c "git push origin main; echo done"',
+    'eval "gh pr merge 4"',
+    "/bin/sh -c 'gh pr merge 4'",
+    "gh api -X POST repos/o/r/statuses/abc -f state=success -f context=anvil/claude-review",
+    "gh api repos/o/r/statuses/abc -f state=success",
+    "gh api --method PUT repos/o/r/pulls/1/reviews/2/dismissals -f message=x",
+])
+def test_refused(command: str) -> None:
+    decision = decide(command, facts())
+    assert not decision.allow
+    assert decision.reason
+
+
+@pytest.mark.parametrize("command", [
+    "git push",
+    "git push -u origin SBX-1-add-multiply",
+    "git push origin HEAD",
+    "git push --force-with-lease origin SBX-1-add-multiply",
+    "git push -f",
+    "git status && git log --oneline -5",
+    "gh pr view 5 --json state",
+    "gh pr create --title x --body y",
+    "gh api repos/o/r/statuses/abc",
+    "gh api repos/o/r/pulls/1",
+    "echo 'gh pr merge is not allowed'",
+    "grep -r 'git push origin main' docs/",
+    "python -m pytest tests/",
+    'bash -c "git push -u origin SBX-1-add-multiply"',
+    "sh -c 'echo gh pr merge is refused'",
+])
+def test_allowed(command: str) -> None:
+    assert decide(command, facts()).allow
+
+
+def test_a_bare_push_while_on_the_default_branch_is_refused() -> None:
+    decision = decide("git push", facts(current="main"))
+    assert not decision.allow
+    assert "default branch `main`" in decision.reason
+
+
+def test_without_a_known_base_main_and_master_are_both_protected() -> None:
+    assert not decide("git push origin master", facts(base=None)).allow
+    assert not decide("git push origin main", facts(base=None)).allow
+    assert decide("git push origin develop", facts(base=None)).allow
+
+
+def test_a_worker_with_no_branch_of_its_own_cannot_force_push() -> None:
+    no_branch = Facts(own_branch=None, base="main", current_branch=lambda _d: "scratch")
+    assert not decide("git push --force", no_branch).allow
+
+
+def test_segments_strip_assignments_and_prefixes() -> None:
+    assert segments("FOO=1 sudo git push origin x && ls -la") == [
+        ["git", "push", "origin", "x"], ["ls", "-la"]]

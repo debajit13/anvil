@@ -2,16 +2,20 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import subprocess
 import sys
 import time
 import traceback
+from collections.abc import Callable
 
 from anvil.core import jsonish, paths
 from anvil.core.jsonish import Obj
+from anvil.runtime import guard
 
 MAX_PAYLOAD = 16_000
 DROPPED_KEYS = ("tool_response", "scratchpad_dir")
 BUSY_TIMEOUT_S = 2.0
+GIT_TIMEOUT_S = 2.0
 
 
 def stamp_now() -> str:
@@ -26,7 +30,7 @@ def trim(payload: Obj) -> Obj:
     return kept
 
 
-def record(event: str, raw: str) -> None:
+def record(event: str, raw: str) -> Obj:
     payload = jsonish.loads_obj(raw) if raw.strip() else {}
     if payload is None:
         raise ValueError("hook payload is not a JSON object")
@@ -39,6 +43,50 @@ def record(event: str, raw: str) -> None:
         conn.commit()
     finally:
         conn.close()
+    return payload
+
+
+def seat_branches(session_id: str) -> tuple[str | None, str | None]:
+    conn = sqlite3.connect(paths.db_path(), timeout=BUSY_TIMEOUT_S)
+    try:
+        row = conn.execute("SELECT branch, base FROM seats WHERE uuid = ?",
+                           (session_id,)).fetchone()
+    finally:
+        conn.close()
+    return (row[0], row[1]) if row else (None, None)
+
+
+def current_branch_in(default_dir: str) -> Callable[[str | None], str | None]:
+    def current(directory: str | None) -> str | None:
+        where = directory or default_dir or None
+        try:
+            done = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=where,
+                                  capture_output=True, text=True, timeout=GIT_TIMEOUT_S,
+                                  check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        name = done.stdout.strip()
+        return name if done.returncode == 0 and name and name != "HEAD" else None
+
+    return current
+
+
+def guard_decision(payload: Obj) -> guard.Decision:
+    if jsonish.text(payload, "tool_name") != "Bash":
+        return guard.ALLOW
+    command = jsonish.text(jsonish.obj(payload, "tool_input"), "command")
+    if not guard.MIGHT_MATTER.search(command):
+        return guard.ALLOW
+    own, base = seat_branches(jsonish.text(payload, "session_id"))
+    facts = guard.Facts(own_branch=own, base=base,
+                        current_branch=current_branch_in(jsonish.text(payload, "cwd")))
+    return guard.decide(command, facts)
+
+
+def deny_document(reason: str) -> str:
+    return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                              "permissionDecision": "deny",
+                                              "permissionDecisionReason": f"Anvil: {reason}"}})
 
 
 def report_failure(event: str) -> None:
@@ -55,9 +103,19 @@ def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     event = args[0] if args else "unknown"
     try:
-        record(event, sys.stdin.read())
+        payload = record(event, sys.stdin.read())
     except Exception:
         report_failure(event)
+        return 0
+    if event != "PreToolUse":
+        return 0
+    try:
+        decision = guard_decision(payload)
+    except Exception:
+        report_failure(f"{event} guard")
+        return 0
+    if not decision.allow:
+        sys.stdout.write(deny_document(decision.reason) + "\n")
     return 0
 
 

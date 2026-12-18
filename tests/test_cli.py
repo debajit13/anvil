@@ -138,3 +138,45 @@ def test_the_board_table_has_a_header_for_every_column() -> None:
     assert lines[0].split() == list(LIST_COLUMNS.values())
     assert lines[1].split()[0] == "w1"
     assert lines[1].split()[-2:] == ["SBX-1", "-"]
+
+
+def test_events_add_list_wait_and_ack(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["events", "add", "seat.turn", "u1:1", "w1 finished: ok"]) == 0
+    assert main(["events", "add", "seat.state", "u1:2", "w1: working → pushed"]) == 0
+    capsys.readouterr()
+    assert main(["events", "list"]) == 0
+    listed = capsys.readouterr().out
+    assert "seat.turn u1:1: w1 finished: ok" in listed
+    assert listed.startswith("wake   pending ")
+    assert "\nlog    pending " in listed
+    assert main(["events", "wait", "--timeout", "0"]) == 0
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[0].startswith("BATCH_ID=")
+    assert printed[1:] == [line for line in printed[1:] if "seat.turn" in line]
+    batch = printed[0].removeprefix("BATCH_ID=")
+    assert main(["events", "ack", batch]) == 0
+    assert main(["events", "wait", "--timeout", "0"]) == 1
+    assert main(["events", "ack", "b0-none"]) == 1
+
+
+def test_events_list_rejects_a_bad_duration(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["events", "list", "--since", "soon"]) == 2
+    assert "like 90s" in capsys.readouterr().err
+
+
+def test_handoff_journal_write_and_check(scratch_home: Path,
+                                         capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["handoff", "journal", "spawned sbx-2"]) == 0
+    assert main(["handoff", "check"]) == 1
+    notes = scratch_home / "notes.md"
+    notes.write_text("## In flight\n- none\n\n## Next\n- wait\n")
+    assert main(["handoff", "write", "--notes", str(notes)]) == 0
+    assert main(["handoff", "check"]) == 0
+    assert "handoff ok" in capsys.readouterr().out
+
+
+def test_daemon_status_with_nothing_running(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["daemon", "status"]) == 1
+    out = capsys.readouterr().out
+    assert "anvild: not running" in out
+    assert "no loop has run yet" in out

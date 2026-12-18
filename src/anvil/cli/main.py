@@ -5,12 +5,22 @@ import sys
 from collections.abc import Sequence
 from importlib.metadata import PackageNotFoundError, version
 
-from anvil.cli import brief_cmd, config_cmd, db_cmd, fleet_cmd, lifecycle_cmd
+from anvil.cli import (
+    brief_cmd,
+    config_cmd,
+    coord_cmd,
+    daemon_cmd,
+    db_cmd,
+    events_cmd,
+    fleet_cmd,
+    lifecycle_cmd,
+)
 from anvil.cli.common import USAGE_ERROR, Handler
 from anvil.core.config import ConfigError
 from anvil.core.db import MigrationError
 
-GROUPS = (fleet_cmd, lifecycle_cmd, brief_cmd, config_cmd, db_cmd)
+GROUPS = (fleet_cmd, lifecycle_cmd, brief_cmd, events_cmd, coord_cmd, daemon_cmd, config_cmd,
+          db_cmd)
 
 
 def anvil_version() -> str:
